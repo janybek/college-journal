@@ -72,3 +72,4 @@
 - Task 8 step 2 re-review dispatched: same reviewer (opus), only 6703e97..52bc20b.
 - Task 8 step 2 re-review (opus): принять, no findings (p10/p10b pass; moved-out student once, switched-off without traces excluded, snapshot not recomputed; candidates = not passed by the ledger; 1512 tests, build:gas). Task 8 steps 1–2 complete.
 - Task 8 steps 3–4: ky keys → proofreading list; plan decisions 1–17 → decision table; design.md «собрано»; CLAUDE.md line on part 2; ledger snapshot. Stand not running (5273 free). Next: step 5 only on the owner's request.
+- Task 8 step 5: deployed to the test journal on the owner's request («Да, выкладывай»): server ced5325 (backup journal-before-ced5325.sqlite, /health ced5325, new actions unauthorized without login), git push b716378..ced5325, Pages serves views/weekGrid.js and personCard.js, login page opens. Next: step 6, the owner checks on the test journal.
