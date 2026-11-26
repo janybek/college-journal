@@ -48,9 +48,9 @@ function wipeBase(db) {
 }
 
 // A checked copy under a name of its own: the daily copy of the same date is rewritten by the next start of the server and must not take the demo data.
-function copyBefore(db, config, now) {
+function copyBefore(db, config, now, kind = 'demo') {
   fs.mkdirSync(config.backupDir, { recursive: true });
-  const stem = `journal-before-demo-${localDate(now())}`;
+  const stem = `journal-before-${kind}-${localDate(now())}`;
   let file = path.join(config.backupDir, `${stem}.sqlite`);
   for (let n = 2; fs.existsSync(file); n += 1) file = path.join(config.backupDir, `${stem}-${n}.sqlite`);
   const tmp = `${file}.${process.pid}.tmp`;
@@ -169,6 +169,53 @@ export async function runDemo(config, { out = console.log, now, logger, wipe = f
   } catch (error) {
     if (wroteFile) fs.rmSync(passwordFile, { force: true });
     throw error;
+  } finally {
+    base.close();
+  }
+}
+
+// The command --wipe: erases everything except the administrator and adds nothing. Returns { code }.
+export async function runWipe(config, { out = console.log, now, logger }) {
+  const clock = now ?? clockNow;
+  if (isOurSupervisor(readJson(config.supervisorFile)) || (await answers(readJson(config.stateFile)?.port))) {
+    out('Сначала остановите сервер: npm run serve:stop');
+    return { code: DEMO_EXIT.config };
+  }
+  const base = openBase(config, { now });
+  try {
+    base.upgrade();
+    const admins = base.db.prepare(`SELECT count(*) AS n FROM "staff" WHERE "login" = 'admin'`).get().n;
+    if (admins !== 1) {
+      out('В базе нет администратора (admin): ничего не изменено');
+      return { code: DEMO_EXIT.config };
+    }
+    let copy;
+    try {
+      copy = copyBefore(base.db, config, clock, 'wipe');
+    } catch (error) {
+      out(`Копия базы не сделана (${String(error?.message || error).replace(/[\r\n]+/g, ' ')}): ничего не изменено`);
+      return { code: DEMO_EXIT.crash };
+    }
+    if (config.filesDir) {
+      try {
+        mirrorFiles(config.filesDir, path.join(config.backupDir, FILES_DIR));
+      } catch (error) {
+        out(`Копия файлов не сделана (${String(error?.message || error).replace(/[\r\n]+/g, ' ')}): ничего не изменено`);
+        return { code: DEMO_EXIT.crash };
+      }
+    }
+    let erased = [];
+    base.store.transaction(() => {
+      erased = wipeBase(base.db);
+      return true;
+    });
+    if (config.alertDir) fs.rmSync(path.join(config.alertDir, PASSWORD_FILE), { force: true });
+    const total = erased.reduce((sum, [, n]) => sum + n, 0);
+    logger?.info(`base wiped (${total} rows)`);
+    out(`Стёрто строк: ${total}${total > 0 ? ' (' + erased.map(([table, n]) => `${table}: ${n}`).join(', ') + ')' : ''}`);
+    out(`Копия базы до очистки: ${copy}`);
+    out('В базе остался только admin. Его пароль и роли не менялись; входы стёрты, admin нужно войти заново.');
+    return { code: DEMO_EXIT.ok };
   } finally {
     base.close();
   }

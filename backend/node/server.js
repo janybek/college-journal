@@ -13,7 +13,7 @@ import { createLogger } from './log.js';
 import { backupNow, startBackups } from './backup.js';
 import { createDiskFiles, sweepFiles, spaceAlarm } from './files.js';
 import { createSiteHandler } from './static.js';
-import { runDemo } from './demo.js';
+import { runDemo, runWipe } from './demo.js';
 import { EXIT } from './exit.js';
 import { readVersion, UNKNOWN_VERSION } from './version.js';
 
@@ -150,7 +150,7 @@ export async function main(argv, { env = process.env, root, out: given, echo, no
   }
   const command = argv[0];
   const wipe = command === '--demo' && argv.length === 2 && argv[1] === '--wipe';
-  if ((argv.length > 1 && !wipe) || (command !== undefined && command !== '--init' && command !== '--admin-password' && command !== '--backup' && command !== '--demo')) {
+  if ((argv.length > 1 && !wipe) || (command !== undefined && command !== '--init' && command !== '--admin-password' && command !== '--backup' && command !== '--demo' && command !== '--wipe')) {
     out(`Неизвестный параметр: ${argv.join(' ')}`);
     return { code: EXIT.config };
   }
@@ -174,6 +174,7 @@ export async function main(argv, { env = process.env, root, out: given, echo, no
       return { code: EXIT.ok };
     }
 
+    if (command === '--wipe') return await runWipe(config, { out, now, logger });
     if (command === '--demo') return await runDemo(config, { out, now, logger, wipe });
 
     if (command === '--backup') {

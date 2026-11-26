@@ -16,6 +16,7 @@
     "serve:backup": "node backend/node/server.js --backup",
     "serve:demo": "node backend/node/server.js --demo",
     "serve:demo-wipe": "node backend/node/server.js --demo --wipe",
+    "serve:wipe": "node backend/node/server.js --wipe",
     "serve:restore": "node backend/node/supervisor.js --restore",
     "serve:start": "wscript scripts/serve-hidden.vbs",
     "serve:stop": "node backend/node/supervisor.js --stop",

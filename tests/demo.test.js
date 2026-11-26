@@ -319,3 +319,52 @@ test('--demo: the syllabi come on lines; --wipe erases an old line and writes th
   assert.equal(second.store.list('syllabusLines').some((l) => l.id === old.id), false);
   second.close();
 });
+
+// --wipe alone: everything except the administrator is erased, nothing is added
+const wipeOnly = (config, out, extra = []) => main(['--wipe', ...extra], { env: envOf(config), root: config.root, out: (line) => out.push(line), now: NOW });
+const wipeCopies = (config) => (fs.existsSync(config.backupDir) ? fs.readdirSync(config.backupDir).filter((n) => /^journal-before-wipe-/.test(n)) : []);
+
+test('--wipe: all but admin erased, admin hash same, copy readable, password file removed, other alert file kept, --demo works after', async (t) => {
+  const config = withOldRecords(t);
+  const adminBefore = snapshotStaff(config)[0];
+  fs.mkdirSync(config.alertDir, { recursive: true });
+  fs.writeFileSync(passwordFile(config), 'old');
+  fs.writeFileSync(path.join(config.alertDir, 'other.txt'), 'keep');
+  const out = [];
+  assert.equal((await wipeOnly(config, out)).code, EXIT.ok, out.join('\n'));
+  assert.match(out.join('\n'), /Стёрто строк: \d+/);
+  assert.match(out.join('\n'), /В базе остался только admin/);
+  assert.equal(fs.existsSync(passwordFile(config)), false);
+  assert.equal(fs.readFileSync(path.join(config.alertDir, 'other.txt'), 'utf8'), 'keep');
+  assert.equal(wipeCopies(config).length, 1);
+  assert.deepEqual([countIn(path.join(config.backupDir, wipeCopies(config)[0]), 'groups'), countIn(path.join(config.backupDir, wipeCopies(config)[0]), 'staff')], [1, 2]);
+  const base = open(t, config);
+  assert.deepEqual(base.store.list('staff'), [adminBefore]);
+  assert.equal(base.store.list('groups').length + base.store.list('students').length + base.store.list('rooms').length, 0);
+  base.close();
+  const demo = [];
+  assert.equal((await run(config, demo)).code, EXIT.ok, demo.join('\n'));
+  assert.equal(open(t, config).store.list('students').length, 66);
+});
+
+test('--wipe: refused with a running supervisor or without admin, nothing changes; extra parameter is unknown', async (t) => {
+  const config = withOldRecords(t);
+  fs.writeFileSync(config.supervisorFile, JSON.stringify({ pid: process.pid, startedAt: NOW(), seenAt: Date.now() }));
+  const out = [];
+  assert.equal((await wipeOnly(config, out)).code, EXIT.config);
+  assert.match(out.join('\n'), /Сначала остановите сервер/);
+  fs.rmSync(config.supervisorFile);
+  assert.equal(wipeCopies(config).length, 0);
+  assert.equal(open(t, config).store.list('groups').length, 1);
+  const extra = [];
+  assert.equal((await wipeOnly(config, extra, ['--demo'])).code, EXIT.config);
+  assert.match(extra.join('\n'), /Неизвестный параметр/);
+  const base = open(t, config);
+  base.db.exec(`DELETE FROM "staff" WHERE "login" = 'admin'`);
+  base.close();
+  const noAdmin = [];
+  assert.equal((await wipeOnly(config, noAdmin)).code, EXIT.config);
+  assert.match(noAdmin.join('\n'), /нет администратора/);
+  assert.equal(open(t, config).store.list('groups').length, 1);
+  assert.equal(wipeCopies(config).length, 0);
+});
