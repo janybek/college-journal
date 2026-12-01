@@ -8,9 +8,9 @@ import { compareNames } from '../core/names.js';
 import { isSubstitution } from '../core/schedule.js';
 import { mainLine } from '../core/disciplineSyllabus.js';
 import { pairEnd, syllabusState } from '../core/dirInfo.js';
-import { hoursOf, roleList, unfilledPair, unitGap } from '../core/progress.js';
-import { halfOf, readSheets, subjectProgress } from './progressData.js';
-import { pairUnitClosed } from './journalData.js';
+import { hoursOf, roleList } from '../core/progress.js';
+import { readSheets } from './progressData.js';
+import { UNFILLED_SHEETS, unfilledOf } from './unfilledData.js';
 
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -31,9 +31,6 @@ export function staffList(store, platform, user) {
   };
 }
 
-const TEACHER_SHEETS = ['subjects', 'groups', 'rooms', 'weekTemplate', 'pairs', 'settings', 'syllabi', 'syllabusLines', 'students', 'topics',
-  'attendance', 'unitResults', 'assignments', 'submissions', 'closures'];
-
 export function staffCard(store, platform, user, id, from) {
   const staff = store.list('staff');
   const person = staff.find((p) => p.id === id);
@@ -46,7 +43,7 @@ export function staffCard(store, platform, user, id, from) {
     teacher: null,
   };
   if (!head.person.roles.includes('teacher')) return head;
-  const rows = readSheets(store, TEACHER_SHEETS);
+  const rows = readSheets(store, UNFILLED_SHEETS);
   rows.staff = staff;
   const settings = readSettings(rows.settings);
   const extra = readExtra(rows.settings);
@@ -70,23 +67,7 @@ export function staffCard(store, platform, user, id, from) {
   })).sort((a, b) => compareNames(a.name, b.name) || compareNames(a.groupName, b.groupName) || cmp(a.subjectId, b.subjectId));
   const weekPairs = subjectRows.reduce((sum, r) => sum + r.weekPairs, 0);
 
-  const unfilledPairs = rows.pairs
-    .filter((p) => p.teacherId === id && unfilledPair(p, { today, time, settings }) && !pairUnitClosed(rows, subjects.get(p.subjectId), p))
-    .sort((a, b) => cmp(b.date, a.date) || b.slot - a.slot)
-    .map((p) => ({
-      pairId: p.id, subjectId: p.subjectId, date: p.date, slot: p.slot, startTime: p.startTime,
-      groupName: gname(p.groupId), subjectName: subjects.get(p.subjectId)?.name || '',
-    }));
-
-  const unfilledUnits = [];
-  for (const s of [...mine].sort((a, b) => compareNames(a.name, b.name) || compareNames(gname(a.groupId), gname(b.groupId)))) {
-    if (halfOf(rows, s, settings) === null) continue;
-    const progress = subjectProgress(rows, platform, s, user);
-    for (const unit of progress.units) {
-      const gap = unitGap({ unit, pairs: progress.pairs, closedUnits: progress.closedUnits, students: progress.students, today, time, scheme });
-      if (gap) unfilledUnits.push({ subjectId: s.id, name: s.name, groupName: gname(s.groupId), unit: gap.unit, control: gap.control, self: gap.self });
-    }
-  }
+  const { pairs: unfilledPairs, units: unfilledUnits } = unfilledOf(rows, platform, user, id, { today, time, settings, scheme });
 
   const monday = from === undefined ? mondayOf(today) : mondayOf(from);
   const to = addDays(monday, 6);

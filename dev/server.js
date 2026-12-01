@@ -17,7 +17,8 @@ import { upgradeFile } from './upgrade.js';
 // Local stand: serves the static site and answers the production API from a JSON file. Node only.
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export { MAX_BODY_BYTES };
-export const DATA_FILES = { demo: 'dev/data/db.json', real: 'dev/data/real.json' };
+const EMPTY_FILES_DIR = 'empty-files';
+export const DATA_FILES = { demo: 'dev/data/db.json', real: 'dev/data/real.json', empty: 'dev/data/empty.json' };
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -66,6 +67,13 @@ export function standArgs(argv, root = ROOT) {
   const lessonNow = argv.includes('--lesson-now');
   if (real && reset) return { error: 'reset_refused' };
   if (real && lessonNow) return { error: 'lesson_refused' };
+  const empty = argv.includes('--empty');
+  if (empty && real) return { error: 'empty_refused' };
+  if (empty) {
+    fs.rmSync(path.resolve(root, DATA_FILES.empty), { force: true });
+    fs.rmSync(path.resolve(root, 'dev/data', EMPTY_FILES_DIR), { recursive: true, force: true });
+    return { mode: 'empty', dataFile: DATA_FILES.empty };
+  }
   if (reset) {
     fs.rmSync(path.resolve(root, DATA_FILES.demo), { force: true });
     fs.rmSync(path.resolve(root, 'dev/data', FILES_DIR), { recursive: true, force: true });       // the box of the fictional stand only: real-files is never touched
@@ -93,7 +101,7 @@ function copyBeforeDisciplineSyllabus(dataPath) {
 
 // What fills a missing data file. The real data file never gets the fictional people, whatever the mode.
 export function seederFor(dataPath, mode) {
-  return mode === 'real' || path.resolve(dataPath) === path.resolve(ROOT, DATA_FILES.real) ? seedAdmin : seed;
+  return mode === 'real' || mode === 'empty' || [DATA_FILES.real, DATA_FILES.empty].some((f) => path.resolve(dataPath) === path.resolve(ROOT, f)) ? seedAdmin : seed;
 }
 
 // mode 'demo': a missing data file is filled with the fictional stand. mode 'real': a missing file gets an empty base and one admin;
@@ -114,7 +122,7 @@ export async function startDevServer({ port = 5273, dataFile = DATA_FILES.demo, 
   const lines = applyLinesUpgrade(store, platform);
   if (lines.lines > 0) console.log(`discipline syllabi made: ${lines.lines}, waiting for a choice: ${lines.waiting}, pairs laid: ${lines.relaid}${lines.skipped > 0 ? `, rows without a syllabus: ${lines.skipped}` : ''}; copy: ${path.basename(dataPath)}.before-discipline-syllabus.bak`);
   // the box of the files lies beside the data file: files for the fictional stand, real-files for the real one
-  const filesDir = path.join(path.dirname(dataPath), seederFor(dataPath, mode) === seedAdmin ? 'real-files' : FILES_DIR);
+  const filesDir = path.join(path.dirname(dataPath), mode === 'empty' ? EMPTY_FILES_DIR : seederFor(dataPath, mode) === seedAdmin ? 'real-files' : FILES_DIR);
   const files = createDiskFiles(filesDir);
   if (fresh) seederFor(dataPath, mode)(store, platform, files, { progress: true });
   if (lessonNow && fresh && mode !== 'real' && seederFor(dataPath, mode) === seed) prepareLessonNow(store, platform);
@@ -160,7 +168,9 @@ export async function startDevServer({ port = 5273, dataFile = DATA_FILES.demo, 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = standArgs(process.argv.slice(2));
   if (args.error) {
-    console.error(args.error === 'lesson_refused'
+    console.error(args.error === 'empty_refused'
+      ? '--empty не работает с --real: пустой стенд стирает свой файл, а настоящие данные не стираются. Запустите без --real (npm run dev:empty).'
+      : args.error === 'lesson_refused'
       ? '--lesson-now не работает с --real: пара «сейчас» правит данные, а настоящие данные стенд не правит. Запустите без --real (npm run dev:lesson).'
       : '--reset не работает с --real: настоящие данные стенда не стираются. Если файл правда нужно удалить, удалите dev/data/real.json руками.');
     process.exit(1);

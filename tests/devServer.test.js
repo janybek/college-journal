@@ -255,7 +255,7 @@ test('--reset deletes only the fictional data file; with --real it is refused', 
   fs.mkdirSync(data, { recursive: true });
   const exists = () => ['db.json', 'real.json'].map((name) => fs.existsSync(path.join(data, name)));
   for (const name of ['db.json', 'real.json']) fs.writeFileSync(path.join(data, name), '{}');
-  assert.deepEqual(DATA_FILES, { demo: 'dev/data/db.json', real: 'dev/data/real.json' });
+  assert.deepEqual(DATA_FILES, { demo: 'dev/data/db.json', real: 'dev/data/real.json', empty: 'dev/data/empty.json' });
   assert.deepEqual(standArgs(['--real', '--reset'], root), { error: 'reset_refused' });
   assert.deepEqual(standArgs(['--reset', '--real'], root), { error: 'reset_refused' });
   assert.deepEqual(exists(), [true, true]);                                        // the refusal deleted nothing
@@ -448,4 +448,27 @@ test('a fresh fictional stand has the assignments of «Информатика» 
       assert.deepEqual([saved.list('assignments').length, saved.list('files').length, names.length], [0, 0, 0], mode);
     }
   }
+});
+
+test('standArgs --empty: its own file is wiped, real.json is never touched, --real refuses', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'journal-args-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const data = path.join(root, 'dev', 'data');
+  fs.mkdirSync(path.join(data, 'empty-files'), { recursive: true });
+  fs.mkdirSync(path.join(data, 'real-files'), { recursive: true });
+  for (const name of ['empty.json', 'real.json', 'db.json']) fs.writeFileSync(path.join(data, name), '{"keep":1}');
+  assert.deepEqual(standArgs(['--empty', '--real'], root), { error: 'empty_refused' });
+  assert.deepEqual(standArgs(['--real', '--empty'], root), { error: 'empty_refused' });
+  assert.equal(fs.existsSync(path.join(data, 'empty.json')), true);
+  assert.deepEqual(standArgs(['--empty'], root), { mode: 'empty', dataFile: 'dev/data/empty.json' });
+  assert.deepEqual(['empty.json', 'empty-files'].map((n) => fs.existsSync(path.join(data, n))), [false, false]);
+  assert.equal(fs.readFileSync(path.join(data, 'real.json'), 'utf8'), '{"keep":1}');
+  assert.equal(fs.readFileSync(path.join(data, 'db.json'), 'utf8'), '{"keep":1}');
+  assert.equal(fs.existsSync(path.join(data, 'real-files')), true);
+  assert.equal(seederFor(path.join(root, DATA_FILES.empty), 'empty'), seedAdmin);
+  const pkg = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'package.json'), 'utf8'));
+  const launch = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '.claude', 'launch.json'), 'utf8'));
+  assert.equal(pkg.scripts['dev:empty'], 'node dev/server.js --empty');
+  assert.deepEqual(launch.configurations.find((c) => c.name === 'journal-dev-empty'),
+    { name: 'journal-dev-empty', runtimeExecutable: 'node', runtimeArgs: ['dev/server.js', '--empty'], port: 5273 });
 });
