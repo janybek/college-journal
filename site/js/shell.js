@@ -13,9 +13,6 @@ import { reviewCount, onReviewCount } from './reviewCount.js';
 // navigation only leaves out what the person's `permissions` do not allow.
 
 const HOME = { name: 'home', href: '#/', textKey: 'nav.home', icon: 'home' };
-// «Документы»; the number of the versions on approval only for whoever has the queue.
-const documentsItem = (list) => ({ name: 'documents', href: '#/documents', textKey: 'docs.title', icon: 'clipboard', count: list.includes('syllabus.queue') });
-const ANNOUNCEMENTS = { name: 'announcements', href: '#/announcements', textKey: 'announce.title', icon: 'bell' };
 // Keep in step with the breakpoint in app.css where the sidebar becomes a drawer.
 const WIDE = '(min-width: 900px)';
 
@@ -41,27 +38,20 @@ export function activeRole(user) {
 
 // Navigation groups for a role: [{ titleKey, items: [{ name, href, textKey, icon, hintKey, count? }] }]. Pure, for tests.
 // hintKey: the line under the item's tile on the home screen; count: the item shows the number of reviewCount.js.
-// The teacher's home is the list of their subjects, so their first item is named after it.
+// The teacher: «Сегодня», «Мои предметы», «Расписание», «Документы»; the rest is in the tabs of the last two.
 export function navFor(permissionList, role) {
   const list = Array.isArray(permissionList) ? permissionList : [];
   const parts = menuParts(role);
+  // A section's item leads to its first tab; without tabs there is no item.
+  const first = (section, item) => { const [tab] = tabsOf(section, list); return tab ? { ...item, href: tab.href } : null; };
   if (parts.includes('subjects') && list.includes('teacher.mySubjects')) {
-    const items = [{ ...HOME, textKey: 'home.mySubjects', icon: 'book' }];
-    if (list.includes('schedule.mine')) items.push({ name: 'mySchedule', href: '#/my', textKey: 'my.title', icon: 'calendar' });
-    if (list.includes('journal.list')) items.push({ name: 'journalList', href: '#/journal', textKey: 'journal.title', icon: 'table' });
-    if (list.includes('work.overview')) items.push({ name: 'tasks', href: '#/tasks', textKey: 'tasks.title', icon: 'clipboard' });
-    if (list.includes('ledger.list')) items.push({ name: 'ledgerList', href: '#/ledger', textKey: 'ledger.title', icon: 'sheet' });
-    if (list.includes('repeat.list')) items.push({ name: 'repeats', href: '#/repeats', textKey: 'repeat.mine.title', icon: 'sheet' });
-    if (list.includes('request.mine')) items.push({ name: 'requests', href: '#/requests', textKey: 'request.mine.title', icon: 'clipboard' });
-    if (list.includes('stateExam.list')) items.push({ name: 'stateExams', href: '#/state-exams', textKey: 'stateExam.title', icon: 'sheet' });
-    if (list.includes('docs.syllabi')) items.push({ ...documentsItem(list), hintKey: 'docs.hint' });
-    if (list.includes('announce.list')) items.push(ANNOUNCEMENTS);
-    return [{ titleKey: 'nav.teaching', items }];
+    const items = [{ ...HOME, textKey: 'nav.today', icon: 'home' }, { name: 'mySubjects', href: '#/my-subjects', textKey: 'home.mySubjects', icon: 'book' }];
+    if (list.includes('schedule.mine')) items.push({ name: 'mySchedule', href: '#/my', textKey: 'nav.schedule', icon: 'calendar' });
+    items.push(first('teacherDocuments', { name: 'documents', textKey: 'docs.title', icon: 'clipboard', count: list.includes('syllabus.queue') }));
+    return [{ titleKey: null, items: items.filter(Boolean) }];
   }
   const groups = [{ titleKey: null, items: [HOME] }];
   if (!parts.includes('office')) return groups;
-  // A section's item leads to its first tab; without tabs there is no item.
-  const first = (section, item) => { const [tab] = tabsOf(section, list); return tab ? { ...item, href: tab.href } : null; };
   const items = groups[0].items;
   if (list.includes('dir.list:groups')) items.push({ name: 'groups', href: '#/dir/groups', textKey: 'dir.groups', icon: 'layers' });
   items.push(first('people', { name: 'people', textKey: 'nav.people', icon: 'cap' }));
@@ -264,14 +254,14 @@ function topbar(groups, view, params, current, role, onLang) {
       id: 'menu-open', iconName: 'menu', label: t('nav.menu'), className: 'topbar__menu',
       onClick: () => setDrawer(true, false), attrs: { 'aria-controls': 'sidebar', 'aria-expanded': String(drawerOpen) },
     }),
-    crumbs(groups, view, params, current, role),
+    officeCrumbs(groups, view, params, current, role),
     el('div', { class: 'topbar__tools' }, langSwitch(onLang), themeToggle()));
 }
 
 // Where the person is: the menu group and the page. A page opened by its address may be outside this role's menu.
-const PAGE_KEYS = { journal: 'journal.list.title', ledger: 'ledger.title', journalLog: 'journalLog.title' };
+const PAGE_KEYS = { journal: 'journal.list.title', ledger: 'ledger.title', journalLog: 'journalLog.title', tasks: 'tasks.title', task: 'tasks.title', syllabus: 'syllabus.title', syllabusForm: 'syllabus.title' };
 
-// The office: «menu item › tab» (Документы › Заявки); on a card the word of its directory leads back to the list.
+// «menu item › tab» (Документы › Заявки); on a card the word of its directory leads back to the list.
 function officeCrumbs(groups, view, params, current, role) {
   const item = groups.flatMap((group) => group.items).find((candidate) => candidate.name === current);
   const menuKey = item ? item.textKey : 'nav.home';
@@ -307,29 +297,3 @@ function tabStrip(section, permissionList) {
     tabs.map((tab) => el('a', { class: 'tabs__link', href: tab.href, 'aria-current': tab.name === section.tab ? 'page' : null }, t(tab.textKey))));
 }
 
-// The teacher's menu keeps its old crumbs until task 7.
-function crumbs(groups, view, params, current, role) {
-  if (menuParts(role).includes('office')) return officeCrumbs(groups, view, params, current, role);
-  let groupKey = null;
-  let pageKey = null;
-  if ((view === 'syllabus' && params.disciplineId !== undefined) || view === 'documents' || view === 'docCard') {
-    [groupKey, pageKey] = ['docs.title', 'docs.syllabi'];
-  } else if (view === 'syllabus' || view === 'syllabusForm') {
-    [groupKey, pageKey] = ['home.mySubjects', 'syllabus.title'];
-  } else {
-    for (const group of groups) {
-      const item = group.items.find((candidate) => candidate.name === current);
-      if (item) [groupKey, pageKey] = [group.titleKey, item.textKey];
-    }
-  }
-  if (!pageKey) {
-    if (view === 'mySchedule') [groupKey, pageKey] = ['nav.teaching', 'my.title'];
-    else if (view === 'journalLog') [groupKey, pageKey] = ['nav.journal', 'journalLog.title'];
-    else if (view === 'journalList' || view === 'journal') [groupKey, pageKey] = ['nav.journal', 'journal.list.title'];
-    else pageKey = 'nav.home';
-  }
-  if (groupKey && t(groupKey) === t(pageKey)) groupKey = null;
-  return el('p', { class: 'crumbs' },
-    groupKey ? [el('span', { class: 'crumbs__group' }, t(groupKey)), icon('chevron', 'crumbs__sep')] : null,
-    el('span', { class: 'crumbs__page' }, t(pageKey)));
-}

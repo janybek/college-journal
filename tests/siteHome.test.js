@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SETUP_LINKS, setupView, officeRows, PHASE_TONES, rowDetail, stepSummary } from '../site/js/home.js';
+import { SETUP_LINKS, setupView, officeRows, daysLeft, teacherRows, PHASE_TONES, rowDetail, stepSummary } from '../site/js/home.js';
 import { setLang } from '../site/js/i18n.js';
 import ru from '../site/js/i18n/ru.js';
 import ky from '../site/js/i18n/ky.js';
@@ -60,4 +60,25 @@ test('new keys are in all three dictionaries', () => {
   for (const k of keys) { assert.ok(k in ky, 'ky ' + k); assert.ok(k in en, 'en ' + k); }
   for (const k of ['mark', 'current', 'self', 'control', 'work', 'exam']) assert.ok(ru['request.kind.' + k]);
   assert.ok(ru['home.greeting'] && ru['home.today.wait'] && ru['home.today.done']);
+});
+
+test('daysLeft: whole days to the date, nothing without a date', () => {
+  assert.equal(daysLeft('2026-12-06', '2026-12-01'), 5);
+  assert.equal(daysLeft('2026-11-29', '2026-12-01'), -2);
+  assert.equal(daysLeft('', '2026-12-01'), null);
+});
+
+test('teacherRows: only rows with something; one task opens its subject, several the list; a deadline in the past is red', () => {
+  const base = { today: '2026-12-01', toCheck: [], unfilled: { pairs: [], units: [] }, syllabi: [] };
+  assert.deepEqual(teacherRows(base), []);
+  const one = teacherRows({ ...base, toCheck: [{ subjectId: 'sb1', name: 'Информатика', groupName: '01-1', toCheck: 4 }] });
+  assert.deepEqual(one.map((r) => [r.key, r.count, r.href]), [['toCheck', 4, '#/tasks/sb1']]);
+  const two = teacherRows({ ...base, toCheck: [{ subjectId: 'sb1', toCheck: 4 }, { subjectId: 'sb2', toCheck: 2 }] });
+  assert.deepEqual(two.map((r) => [r.count, r.href]), [[6, '#/tasks']]);
+  const rows = teacherRows({ ...base, unfilled: { pairs: [{ pairId: 'p' }, { pairId: 'q' }], units: [{ subjectId: 'u' }] },
+    syllabi: [{ disciplineId: 'd1', dueDate: '2026-12-06' }, { disciplineId: 'd2', dueDate: '2026-11-28' }, { disciplineId: 'd3', dueDate: '' }] });
+  assert.deepEqual(rows.map((r) => [r.key, r.count, r.href, r.tone]), [['unfilled', 3, null, undefined],
+    ['syllabus', 5, '#/documents/discipline/d1', 'warning'], ['syllabus', -3, '#/documents/discipline/d2', 'danger'],
+    ['syllabus', null, '#/documents/discipline/d3', 'warning']]);
+  assert.deepEqual(teacherRows(null), []);
 });

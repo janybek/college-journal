@@ -39,6 +39,27 @@ export function officeRows(data, permissions) {
   return rows;
 }
 
+// Whole days from `today` to the date; null without a date (negative: the date has passed).
+export function daysLeft(dueDate, today) {
+  if (!dueDate || !today) return null;
+  return Math.round((Date.parse(dueDate) - Date.parse(today)) / 86400000);
+}
+
+// The rows of «Сегодня» of the teacher, only those with something in them. «Не заполнено» opens in place (href null).
+export function teacherRows(data) {
+  if (!data) return [];
+  const rows = [];
+  const toCheck = data.toCheck ?? [];
+  const sum = toCheck.reduce((n, x) => n + x.toCheck, 0);
+  if (sum > 0) rows.push({ key: 'toCheck', count: sum, href: toCheck.length === 1 ? '#/tasks/' + encodeURIComponent(toCheck[0].subjectId) : '#/tasks' });
+  const gaps = (data.unfilled?.pairs.length ?? 0) + (data.unfilled?.units.length ?? 0);
+  if (gaps > 0) rows.push({ key: 'unfilled', count: gaps, href: null });
+  for (const s of data.syllabi ?? []) {
+    rows.push({ key: 'syllabus', count: daysLeft(s.dueDate, data.today), href: '#/documents/discipline/' + encodeURIComponent(s.disciplineId), tone: overdue(s.dueDate, data.today) ? 'danger' : 'warning', syllabus: s });
+  }
+  return rows;
+}
+
 // '2026-09-01' -> '1.09'
 export function dayMonth(date) {
   const [, month, day] = String(date ?? '').split('-');

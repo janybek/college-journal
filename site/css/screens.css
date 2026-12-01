@@ -5573,9 +5573,14 @@ button.group-chip:focus-visible .group-chip__icon { opacity: 1; }
 /* «Мои предметы»: the syllabus and the journal of a subject stay together when the row wraps. */
 .subject__actions {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
   flex-wrap: wrap;
+  min-width: 0;
   gap: var(--space-2);
+}
+
+@media (max-width: 40rem) {
+  .subject__actions { flex-basis: 100%; }
 }
 
 /* Task 18: the grid of a journal (read only). Rows are students, columns are pairs; after the last pair of a unit stand
@@ -8802,6 +8807,7 @@ a.gr-card:hover { border-color: var(--primary-line); }
 .office-row__count { flex: none; min-width: 2.25rem; text-align: center; font-size: 1.75rem; font-weight: 700; line-height: 1; color: var(--primary-ink); }
 .office-row__count--requests { color: var(--warning); }
 .office-row__count--danger { color: var(--danger); }
+.office-row__count--warning { color: var(--warning); white-space: nowrap; }
 .office-row__count--unfilled { color: var(--danger); }
 .office-row__text { display: grid; flex: 1; min-width: 0; }
 .office-row__name { font-weight: 600; }
@@ -8811,6 +8817,7 @@ a.gr-card:hover { border-color: var(--primary-line); }
 .office-row__caret { transition: transform 0.15s; }
 .office-row[aria-expanded="true"] .office-row__caret { transform: rotate(90deg); }
 .office-unfilled { margin-top: var(--space-2); padding-left: var(--space-4); }
+.office-unfilled[hidden] { display: none; }
 .office-unfilled a { display: flex; align-items: center; min-height: 2.75rem; color: var(--primary-ink); text-decoration: none; }
 .office-pairs td { vertical-align: middle; }
 .office-pairs tbody tr { position: relative; }

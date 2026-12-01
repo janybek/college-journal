@@ -41,21 +41,6 @@ const DEAN = ['dir.list:groups', 'dir.list:rooms', 'dir.list:staff', 'dir.list:s
   'import.apply:groups', 'import.apply:students', 'teacher.mySubjects'];
 const outline = (groups) => groups.map((group) => [group.titleKey, group.items.map((item) => item.name)]);
 
-test('navFor: the teacher role sees its subjects; nothing is shown without permissions', () => {
-  assert.deepEqual(outline(navFor(DEAN, 'teacher')), [['nav.teaching', ['home']]]);
-  assert.equal(navFor(DEAN, 'teacher')[0].items[0].textKey, 'home.mySubjects');
-  assert.deepEqual(outline(navFor([], 'teacher')), [[null, ['home']]]);
-  assert.deepEqual(outline(navFor([], 'dean')), [[null, ['home']]]);
-  assert.deepEqual(outline(navFor(undefined, undefined)), [[null, ['home']]]);
-});
-
-test('navFor: a teacher with schedule.mine gets «Моё расписание» after «Мои предметы»', () => {
-  assert.deepEqual(outline(navFor([...DEAN, 'schedule.mine'], 'teacher')), [['nav.teaching', ['home', 'mySchedule']]]);
-  assert.deepEqual(outline(navFor(DEAN, 'teacher')), [['nav.teaching', ['home']]]);
-  assert.deepEqual(navFor([...DEAN, 'schedule.mine'], 'teacher')[0].items[1],
-    { name: 'mySchedule', href: '#/my', textKey: 'my.title', icon: 'calendar' });
-});
-
 test('scrollToShow: the menu moves only when the current item is out of view', async () => {
   const { scrollToShow } = await import('../site/js/shell.js');
   assert.equal(scrollToShow(120, 300, 150, 190), 120);
@@ -65,30 +50,22 @@ test('scrollToShow: the menu moves only when the current item is out of view', a
   assert.equal(scrollToShow(100, 300, 40, 80, 48), 0);
 });
 
-test('navFor: «Заявки» come after «Ведомости» for a teacher with request.mine, and only for the teacher menu', () => {
-  const items = navFor([...DEAN, 'schedule.mine', 'journal.list', 'work.overview', 'ledger.list', 'request.mine'], 'teacher')[0].items;
-  assert.deepEqual(items.map((i) => i.name), ['home', 'mySchedule', 'journalList', 'tasks', 'ledgerList', 'requests']);
-  assert.deepEqual(items[5], { name: 'requests', href: '#/requests', textKey: 'request.mine.title', icon: 'clipboard' });
-  assert.equal(navFor([...DEAN, 'journal.list'], 'teacher')[0].items.some((i) => i.name === 'requests'), false);
-});
-
-
-test('navFor: the teacher menu: «Журнал», «Задания», «Ведомости», «Повторный курс», «Гос. экзамены», «Объявления», «Документы» in their order, the student nothing', () => {
-  const t = (list) => navFor(list, 'teacher')[0].items;
-  assert.deepEqual(t([...DEAN, 'schedule.mine', 'journal.list'])[2], { name: 'journalList', href: '#/journal', textKey: 'journal.title', icon: 'table' });
-  assert.deepEqual(t([...DEAN, 'schedule.mine', 'journal.list', 'work.overview'])[3], { name: 'tasks', href: '#/tasks', textKey: 'tasks.title', icon: 'clipboard' });
-  assert.deepEqual(t([...DEAN, 'schedule.mine', 'journal.list', 'work.overview', 'ledger.list'])[4], { name: 'ledgerList', href: '#/ledger', textKey: 'ledger.title', icon: 'sheet' });
-  const all = t([...DEAN, 'schedule.mine', 'journal.list', 'work.overview', 'ledger.list', 'repeat.list', 'request.mine', 'stateExam.list', 'announce.list']);
-  assert.deepEqual(all.map((i) => i.name), ['home', 'mySchedule', 'journalList', 'tasks', 'ledgerList', 'repeats', 'requests', 'stateExams', 'announcements']);
-  assert.deepEqual(all[5], { name: 'repeats', href: '#/repeats', textKey: 'repeat.mine.title', icon: 'sheet' });
-  assert.deepEqual(all[6], { name: 'requests', href: '#/requests', textKey: 'request.mine.title', icon: 'clipboard' });
-  assert.deepEqual(all[7], { name: 'stateExams', href: '#/state-exams', textKey: 'stateExam.title', icon: 'sheet' });
-  assert.deepEqual(all[8], { name: 'announcements', href: '#/announcements', textKey: 'announce.title', icon: 'bell' });
-  const docs = navFor(['teacher.mySubjects', 'docs.syllabi', 'announce.list'], 'teacher').flatMap((g) => g.items).find((i) => i.name === 'documents');
-  assert.equal(docs.href, '#/documents');
-  assert.equal(navFor(['teacher.mySubjects', 'journal.log', 'journal.list'], 'teacher').flatMap((g) => g.items).some((i) => i.name === 'journalLog'), false);
-  for (const name of ['journalList', 'tasks', 'ledgerList', 'repeats', 'stateExams', 'announcements']) {
-    assert.equal(navFor(['schedule.mine', 'journal.list', 'work.mine', 'repeat.list', 'stateExam.list', 'announce.list'], 'student').flatMap((g) => g.items).some((i) => i.name === name), false, name);
+test('navFor: the teacher menu is «Сегодня», «Мои предметы», «Расписание», «Документы»; nothing without rights; the student gets none of it', () => {
+  const items = (list) => navFor(list, 'teacher').flatMap((g) => g.items);
+  assert.deepEqual(outline(navFor(DEAN, 'teacher')), [[null, ['home', 'mySubjects']]]);
+  assert.equal(items(DEAN)[0].textKey, 'nav.today');
+  assert.deepEqual(items([...DEAN, 'schedule.mine']).map((i) => i.name), ['home', 'mySubjects', 'mySchedule']);
+  assert.deepEqual(items([...DEAN, 'schedule.mine'])[2], { name: 'mySchedule', href: '#/my', textKey: 'nav.schedule', icon: 'calendar' });
+  assert.deepEqual(items([...DEAN, 'docs.syllabi', 'syllabus.queue']).find((i) => i.name === 'documents'),
+    { name: 'documents', href: '#/documents', textKey: 'docs.title', icon: 'clipboard', count: true });
+  assert.equal(items([...DEAN, 'docs.syllabi']).find((i) => i.name === 'documents').count, false);
+  assert.equal(items([...DEAN, 'announce.list']).find((i) => i.name === 'documents').href, '#/announcements');
+  assert.equal(items(DEAN).some((i) => i.name === 'documents'), false);
+  assert.deepEqual(outline(navFor([], 'teacher')), [[null, ['home']]]);
+  assert.deepEqual(outline(navFor(['settings.get'], 'teacher')), [[null, ['home']]]);
+  assert.equal(items(['settings.get'])[0].textKey, 'nav.home');
+  for (const name of ['mySubjects', 'journalList', 'tasks', 'ledgerList', 'repeats', 'stateExams', 'announcements', 'documents']) {
+    assert.equal(navFor(['teacher.mySubjects', 'schedule.mine', 'journal.list', 'work.mine', 'repeat.list', 'stateExam.list', 'announce.list'], 'student').flatMap((g) => g.items).some((i) => i.name === name), false, name);
   }
 });
 

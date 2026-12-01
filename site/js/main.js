@@ -14,6 +14,7 @@ import * as settings from './views/settings.js';
 import * as weekTemplate from './views/weekTemplate.js';
 import * as schedule from './views/schedule.js';
 import * as mySchedule from './views/mySchedule.js';
+import * as mySubjects from './views/mySubjects.js';
 import * as syllabus from './views/syllabus.js';
 import * as subjects from './views/subjects.js';
 import * as syllabusForm from './views/syllabusForm.js';
@@ -44,7 +45,7 @@ import { initToTop } from './toTop.js';
 
 // Puts the screen chosen by the router into its frame (shell.js: sign-in card, student bar or staff sidebar).
 // A screen may export leave(): it is called when another screen replaces it, to drop what it held.
-const VIEWS = { login, changePassword, home, directory, dirCard, personCard, import: importView, settings, weekTemplate, schedule, mySchedule, syllabus, subjects, syllabusForm, documents, docCard, journalList, journal, journalLog, grades, lesson, checkin, tasks, task, ledgerList, ledger, repeats, repeat, requests, stateExams, stateExam, announcements };
+const VIEWS = { login, changePassword, home, directory, dirCard, personCard, import: importView, settings, weekTemplate, schedule, mySchedule, mySubjects, syllabus, subjects, syllabusForm, documents, docCard, journalList, journal, journalLog, grades, lesson, checkin, tasks, task, ledgerList, ledger, repeats, repeat, requests, stateExams, stateExam, announcements };
 initToTop();
 const page = document.getElementById('page');
 let shownView = null;

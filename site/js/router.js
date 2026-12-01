@@ -117,6 +117,7 @@ export function resolveRoute(hash, user) {
   // «Объявления»: what the person may read (and, for the teachers and the deanery, write). The server decides who sees which.
   if (path === '/announcements' && permissions.includes('announce.list')) return { view: 'announcements', params: {} };
   if (path === '/settings' && permissions.includes('settings.get')) return { view: 'settings', params: {} };
+  if (path === '/my-subjects' && permissions.includes('teacher.mySubjects')) return { view: 'mySubjects', params: {} };
   if (path === '/my' && permissions.includes('schedule.mine')) return { view: 'mySchedule', params: {} };
   // «Я на паре»: the check-in of a student (a pass from a QR link also lands here).
   if (path === '/here' && permissions.includes('checkin.mark')) return { view: 'checkin', params: {} };

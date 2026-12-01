@@ -332,3 +332,9 @@ test('resolveRoute: the ledgers and the repeats of one group', () => {
   assert.equal(resolveRoute('#/ledger/group/g1', none).view, 'home');
   assert.equal(resolveRoute('#/repeats/group/%E0%A4%A', office).view, 'home');
 });
+
+test('#/my-subjects is the list of the subjects of a teacher; without teacher.mySubjects it is the home', () => {
+  const user = (permissions) => ({ id: 'u', roles: ['teacher'], permissions, mustChangePassword: false });
+  assert.deepEqual(resolveRoute('#/my-subjects', user(['teacher.mySubjects'])), { view: 'mySubjects', params: {} });
+  assert.deepEqual(resolveRoute('#/my-subjects', user([])), { view: 'home', params: {} });
+});

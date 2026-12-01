@@ -19,7 +19,11 @@ export const SECTIONS = {
   group: rows([['overview', '#/dir/groups/', 'group.tab.overview', 'dir.card:groups'], ['journals', '#/journal/group/', 'group.tab.journal', 'journal.list'],
     ['ledgers', '#/ledger/group/', 'group.tab.ledger', 'ledger.list'], ['schedule', '#/schedule/group/', 'group.tab.schedule', 'schedule.list'],
     ['students', '#/dir/students/group/', 'group.tab.students', 'dir.list:students'], ['repeats', '#/repeats/group/', 'group.tab.repeats', 'repeat.list']]),
-  teacherDocuments: [], mySubjects: [],
+  teacherDocuments: rows([['syllabi', '#/documents', 'docs.syllabi', 'docs.syllabi'], ['requests', '#/requests', 'request.mine.title', 'request.mine'],
+    ['repeats', '#/repeats', 'repeat.mine.title', 'repeat.list'], ['stateExams', '#/state-exams', 'stateExam.title', 'stateExam.list'],
+    ['announcements', '#/announcements', 'announce.title', 'announce.list']]),
+  mySubjects: rows([['mySubjects', '#/my-subjects', 'home.mySubjects', 'teacher.mySubjects'], ['journals', '#/journal', 'journal.list.title', 'journal.list'],
+    ['tasks', '#/tasks', 'tasks.title', 'work.overview'], ['ledgers', '#/ledger', 'ledger.title', 'ledger.list']]),
 };
 
 const allowed = (need, list) => (need.endsWith(':*') ? list.some((p) => p.startsWith(need.slice(0, -1))) : list.includes(need));
@@ -52,17 +56,14 @@ export function menuCurrent(view, params, role) {
   }
 }
 
-// The menu of the teacher is the old one until task 7.
+// The menu item of a screen of the teacher: «Мои предметы», «Расписание» or «Документы» (the home and the rest are named after the screen).
 function teacherCurrent(view, params) {
-  if (view === 'directory' || view === 'dirCard' || view === 'personCard') return params.table;
-  if (view === 'journal' || view === 'journalLog') return 'journalList';
-  if (view === 'task') return 'tasks';
-  if (view === 'ledger') return 'ledgerList';
-  if (view === 'repeat') return 'repeats';
-  if (view === 'stateExam') return 'stateExams';
-  if (view === 'syllabus' && params.disciplineId !== undefined) return 'documents';
-  if (view === 'syllabus' || view === 'syllabusForm') return 'home';
-  return view;
+  switch (view) {
+    case 'mySubjects': case 'journalList': case 'journal': case 'tasks': case 'task': case 'ledgerList': case 'ledger': case 'syllabusForm': case 'journalLog': return 'mySubjects';
+    case 'syllabus': return params.disciplineId !== undefined ? 'documents' : 'mySubjects';
+    case 'documents': case 'docCard': case 'requests': case 'repeats': case 'repeat': case 'stateExams': case 'stateExam': case 'announcements': return 'documents';
+    default: return view;
+  }
 }
 
 const DOCUMENT_TABS = {
@@ -71,9 +72,17 @@ const DOCUMENT_TABS = {
 };
 const SETUP_TABS = { settings: 'settings', weekTemplate: 'weekTemplate', subjects: 'subjects', import: 'import' };
 
+// The strips of the teacher: the lists of «Мои предметы» (not the screens of one subject) and the tabs of «Документы».
+const TEACHER_SUBJECTS_TABS = { mySubjects: 'mySubjects', journalList: 'journals', tasks: 'tasks', ledgerList: 'ledgers' };
+function teacherSection(view, params) {
+  if (TEACHER_SUBJECTS_TABS[view] && !(view === 'tasks' && params.subjectId !== undefined)) return { section: 'mySubjects', tab: TEACHER_SUBJECTS_TABS[view] };
+  if (view === 'syllabus' && params.disciplineId === undefined) return null;
+  return DOCUMENT_TABS[view] && view !== 'syllabusForm' && view !== 'task' && view !== 'tasks' ? { section: 'teacherDocuments', tab: DOCUMENT_TABS[view] } : null;
+}
+
 // Which strip of tabs stands over the screen and which tab is chosen; null for none. The strip of a group also names the group.
 export function sectionOf(view, params, role) {
-  if (!menuParts(role).includes('office')) return null;
+  if (!menuParts(role).includes('office')) return teacherSection(view, params);
   const group = (tab, groupId) => ({ section: 'group', tab, groupId });
   const table = params.table;
   if (view === 'dirCard' && table === 'groups') return group('overview', params.id);
