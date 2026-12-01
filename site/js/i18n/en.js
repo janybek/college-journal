@@ -59,6 +59,11 @@ export default {
   'nav.menu': 'Open menu',
   'nav.close': 'Close menu',
   'nav.skip': 'Skip to content',
+  'nav.people': 'People',
+  'nav.setup': 'Setup',
+  'nav.overview': 'Overview',
+  'nav.repeats': 'Repeats',
+  'nav.tabs': 'Section tabs',
 
   'home.role': 'Your role',
   'home.directories': 'Directories',

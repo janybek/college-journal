@@ -59,6 +59,11 @@ export default {
   'nav.menu': 'Менюну ачуу',
   'nav.close': 'Менюну жабуу',
   'nav.skip': 'Негизги мазмунга өтүү',
+  'nav.people': 'Адамдар',
+  'nav.setup': 'Жөндөөлөр',
+  'nav.overview': 'Сереп',
+  'nav.repeats': 'Кайра окуу',
+  'nav.tabs': 'Бөлүмдүн өтмөктөрү',
 
   'home.role': 'Ролуңуз',
   'home.directories': 'Маалымдамалар',

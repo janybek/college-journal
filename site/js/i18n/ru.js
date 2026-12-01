@@ -59,6 +59,11 @@ export default {
   'nav.menu': 'Открыть меню',
   'nav.close': 'Закрыть меню',
   'nav.skip': 'Перейти к содержимому',
+  'nav.people': 'Люди',
+  'nav.setup': 'Настройка',
+  'nav.overview': 'Обзор',
+  'nav.repeats': 'Повторы',
+  'nav.tabs': 'Вкладки раздела',
 
   'home.role': 'Ваша роль',
   'home.directories': 'Справочники',

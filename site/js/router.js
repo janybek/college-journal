@@ -78,6 +78,11 @@ export function resolveRoute(hash, user) {
   if (journal && permissions.includes('journal.get') && idOf(journal[1]) !== null) return { view: 'journal', params: { subjectId: idOf(journal[1]) } };
   // «Ведомости»: the list; #/ledger/<subjectId>: the ledger of a subject (semester points, admission, exam). The server checks every right itself.
   if (path === '/ledger' && permissions.includes('ledger.list')) return { view: 'ledgerList', params: {} };
+  // #/ledger/group/<groupId>, #/repeats/group/<groupId>: the same lists, one group.
+  const ledgersOf = /^\/ledger\/group\/([^/]+)$/.exec(path);
+  if (ledgersOf && permissions.includes('ledger.list') && idOf(ledgersOf[1]) !== null) return { view: 'ledgerList', params: { groupId: idOf(ledgersOf[1]) } };
+  const repeatsOf = /^\/repeats\/group\/([^/]+)$/.exec(path);
+  if (repeatsOf && permissions.includes('repeat.list') && idOf(repeatsOf[1]) !== null) return { view: 'repeats', params: { groupId: idOf(repeatsOf[1]) } };
   const ledger = /^\/ledger\/([^/]+)$/.exec(path);
   if (ledger && permissions.includes('ledger.get') && idOf(ledger[1]) !== null) return { view: 'ledger', params: { subjectId: idOf(ledger[1]) } };
   // «Задания»: the subjects with their assignments (teacher, office) or the student's own list; #/tasks/<subjectId>: the

@@ -323,3 +323,12 @@ test('resolveRoute: the card of a student or of a staff member needs dir.person 
   assert.equal(resolveRoute('#/dir/students/%E0%A4%A', user('dir.person:students')).view, 'home');
   assert.deepEqual(resolveRoute('#/dir/students/group/g1', user('dir.person:students', 'dir.list:students')), { view: 'directory', params: { table: 'students', groupId: 'g1' } });
 });
+
+test('resolveRoute: the ledgers and the repeats of one group', () => {
+  const office = { mustChangePassword: false, permissions: ['ledger.list', 'repeat.list'] };
+  const none = { mustChangePassword: false, permissions: [] };
+  assert.deepEqual(resolveRoute('#/ledger/group/g%201', office), { view: 'ledgerList', params: { groupId: 'g 1' } });
+  assert.deepEqual(resolveRoute('#/repeats/group/g1', office), { view: 'repeats', params: { groupId: 'g1' } });
+  assert.equal(resolveRoute('#/ledger/group/g1', none).view, 'home');
+  assert.equal(resolveRoute('#/repeats/group/%E0%A4%A', office).view, 'home');
+});

@@ -284,9 +284,8 @@ function renderStaff(root, user) {
   if (board) sections.push(officeHome(user, permissions, head.querySelector('h1')));
   else if (parts.includes('office')) {
     // an older server without home.office: the tiles of the menu
-    for (const group of navFor(permissions, role).filter((candidate) => candidate.titleKey)) {
-      sections.push(section('home-' + group.items[0].name, t(group.titleKey), el('ul', { class: 'tiles' }, group.items.map(tile))));
-    }
+    const items = navFor(permissions, role).flatMap((group) => group.items).filter((item) => item.name !== 'home');
+    if (items.length > 0) sections.push(el('ul', { class: 'tiles' }, items.map(tile)));
   }
   if (parts.includes('subjects') && permissions.includes('schedule.mine')) sections.push(examDayCard(user));
   if (parts.includes('subjects') && permissions.includes('lesson.mine')) sections.push(lessonsSection(user));
@@ -657,7 +656,7 @@ function tile(item) {
     el('span', { class: 'tile__icon' }, icon(item.icon)),
     el('span', { class: 'tile__text' },
       el('span', { class: 'tile__title' }, t(item.textKey), item.count ? countBadge('nav-count tile__count') : null),
-      el('span', { class: 'tile__hint' }, t(item.hintKey))),
+      item.hintKey ? el('span', { class: 'tile__hint' }, t(item.hintKey)) : null),
     icon('chevron', 'tile__go')));
 }
 

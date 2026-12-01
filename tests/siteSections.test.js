@@ -1,0 +1,63 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { listPermissions } from '../core/permissions.js';
+import { resolveRoute } from '../site/js/router.js';
+import { navFor, menuParts } from '../site/js/shell.js';
+import { tabsOf, menuCurrent, sectionOf } from '../site/js/sections.js';
+
+const ROLESETS = [['admin'], ['dean'], ['prorector'], ['teacher'], ['dean', 'teacher']];
+const OLD = {
+  office: ['#/announcements', '#/journal', '#/ledger', '#/repeats', '#/tasks', '#/requests', '#/state-exams', '#/journal-log', '#/schedule', '#/template',
+    '#/subjects', '#/documents', '#/settings', '#/dir/groups', '#/dir/students', '#/dir/staff', '#/dir/disciplines', '#/dir/rooms', '#/import'],
+  teacher: ['#/', '#/my', '#/journal', '#/tasks', '#/ledger', '#/repeats', '#/requests', '#/state-exams', '#/documents', '#/announcements'],
+};
+const key = (href, user) => { const r = resolveRoute(href, user); return r.view + ':' + (r.params.table ?? ''); };
+// the items of the menu, the tabs of their sections and the tabs of a group
+const reachable = (nav, permissions) => [
+  ...nav.flatMap((g) => g.items.map((i) => i.href)),
+  ...['people', 'documents', 'setup'].flatMap((s) => tabsOf(s, permissions).map((x) => x.href)),
+  ...tabsOf('group', permissions, 'g1').map((x) => x.href),
+];
+
+test('every old item of the menu stays reachable and no item is dead', () => {
+  for (const roles of ROLESETS) for (const role of roles) {
+    const user = { roles, permissions: listPermissions(roles), mustChangePassword: false };
+    const part = menuParts(role).includes('office') ? 'office' : 'teacher';
+    const old = OLD[part].filter((href) => href === '#/' || resolveRoute(href, user).view !== 'home').map((href) => key(href, user));
+    const hrefs = part === 'office' ? reachable(navFor(user.permissions, role), user.permissions) : navFor(user.permissions, role).flatMap((g) => g.items.map((i) => i.href));
+    const now = new Set(hrefs.map((href) => key(href, user)));
+    for (const k of old) assert.ok(now.has(k), `${roles}/${role}: ${k}`);
+    for (const href of hrefs) assert.ok(href === '#/' || resolveRoute(href, user).view !== 'home', href);
+  }
+});
+
+test('the office menu by role', () => {
+  assert.deepEqual(navFor(listPermissions(['dean']), 'dean').map((g) => g.items.map((i) => i.name)), [['home', 'groups', 'people', 'schedule', 'documents'], ['setup']]);
+  assert.deepEqual(navFor(listPermissions(['prorector']), 'prorector')[0].items.map((i) => i.name), ['home', 'groups', 'people', 'schedule', 'documents']);
+  assert.deepEqual(tabsOf('setup', listPermissions(['prorector'])).map((x) => x.name), ['settings', 'weekTemplate', 'disciplines', 'rooms', 'subjects']);
+  assert.equal(navFor(['dir.list:groups'], 'dean').some((g) => g.divider), false);
+  assert.equal(navFor(listPermissions(['dean']), 'dean')[1].items[0].href, '#/settings');
+  assert.deepEqual(tabsOf('group', ['journal.list', 'dir.card:groups'], 'a b').map((x) => x.href), ['#/dir/groups/a%20b', '#/journal/group/a%20b']);
+});
+
+test('menuCurrent and sectionOf for the deanery', () => {
+  const m = (view, params = {}) => menuCurrent(view, params, 'dean');
+  const expected = [
+    ['home', {}, 'home'], ['directory', { table: 'groups' }, 'groups'], ['dirCard', { table: 'groups' }, 'groups'], ['journalList', {}, 'groups'],
+    ['journalList', { groupId: 'g' }, 'groups'], ['journal', {}, 'groups'], ['ledger', {}, 'groups'], ['schedule', { groupId: 'g' }, 'groups'], ['schedule', {}, 'schedule'],
+    ['directory', { table: 'students', groupId: 'g' }, 'groups'], ['directory', { table: 'students' }, 'people'], ['directory', { table: 'staff' }, 'people'],
+    ['personCard', { table: 'staff' }, 'people'], ['journalLog', {}, 'documents'], ['journalLog', { subjectId: 's' }, 'groups'],
+    ['settings', {}, 'setup'], ['weekTemplate', {}, 'setup'], ['subjects', {}, 'setup'], ['import', {}, 'setup'],
+    ['directory', { table: 'rooms' }, 'setup'], ['dirCard', { table: 'disciplines' }, 'setup'],
+  ];
+  for (const view of ['documents', 'docCard', 'requests', 'ledgerList', 'repeats', 'repeat', 'tasks', 'task', 'stateExams', 'stateExam', 'announcements', 'syllabus', 'syllabusForm']) expected.push([view, {}, 'documents']);
+  for (const [view, params, name] of expected) assert.equal(m(view, params), name, view);
+  assert.deepEqual(sectionOf('requests', {}, 'dean'), { section: 'documents', tab: 'requests' });
+  assert.deepEqual(sectionOf('directory', { table: 'staff' }, 'dean'), { section: 'people', tab: 'staff' });
+  assert.deepEqual(sectionOf('settings', {}, 'dean'), { section: 'setup', tab: 'settings' });
+  assert.deepEqual(sectionOf('ledgerList', { groupId: 'g' }, 'dean'), { section: 'group', tab: 'ledgers', groupId: 'g' });
+  assert.equal(sectionOf('dirCard', { table: 'rooms' }, 'dean'), null);
+  assert.equal(sectionOf('home', {}, 'dean'), null);
+  assert.equal(sectionOf('requests', {}, 'teacher'), null);
+  assert.equal(menuCurrent('journal', {}, 'teacher'), 'journalList');
+});
