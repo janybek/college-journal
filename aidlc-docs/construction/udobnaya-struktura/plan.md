@@ -198,7 +198,7 @@ export const UNFILLED_SHEETS;   // прежний TEACHER_SHEETS из dirStaff.j
 export function unfilledOf(rows, platform, user, teacherId, { today, time, settings, scheme });
 // -> { pairs: [ строки как teacher.unfilledPairs dir.person ], units: [ строки как teacher.unfilledUnits ] }, тот же порядок
 export function unfilledCounts(rows, platform, user, clock);
-// -> [{ staffId, pairs: число, units: число }] для каждого сотрудника с pairs + units > 0; subjectProgress — по разу на предмет
+// -> [{ staffId, pairs: число, units: число }] для каждого сотрудника, у которого в `roleList(roles)` есть `teacher` (как в `staffCard`), с pairs + units > 0; subjectProgress — по разу на предмет
 // backend/homeData.js
 export function homeOffice(store, platform, user);   // store оборачивается readOnce внутри
 // backend/handlers/home.js
@@ -229,7 +229,7 @@ export const homeHandlers = { 'home.office': (data, ctx, user) => homeOffice(ctx
 const o = call('home.office', {}, t.admin).data;
 assert.deepEqual(Object.keys(o).sort(), ['pairs', 'requests', 'setup', 'syllabi', 'time', 'today', 'unfilled']);
 assert.deepEqual(o.setup.steps.map((x) => [x.key, x.done, x.n ?? null]), [['settings', true, null], ['rooms', false, 0], ['groups', true, 2],
-  ['staff', true, 4], ['students', true, 4], ['disciplines', true, 2], ['subjects', true, 2], ['responsible', false, 0], ['template', true, 2]]);
+  ['staff', true, 4], ['students', true, 4], ['disciplines', true, 2], ['subjects', true, 2], ['responsible', false, 1], ['template', true, 2]]);
 // аудитория и ответственные у обеих дисциплин -> список исчезает
 store.insert('rooms', { name: '101' });
 for (const id of [s.ds1, s.ds2]) call('syllabus.assign', { disciplineId: id, teacherId: s.ids.teacher1, dueDate: '2026-09-20' }, t.dean);
@@ -309,6 +309,7 @@ export const PHASE_TONES = { done: 'success', running: 'primary', late: 'danger'
 Экран (макеты 1 и 2): заголовок «Добрый день, <имя>» пока есть `setup`, иначе «Дела на сегодня · <день недели, дата>»; блок «Объявления» — как сейчас, сверху. Слева «С чего начать» (если `setupView` не `null`): «Сделано N из 9», полоска, 9 строк: сделанный — зелёная галочка, серый зачёркнутый текст и сводка (решение плана 5); первый несделанный с `href` — синяя кнопка (решение 5); остальные — ссылка «Открыть»; без `href` — без кнопки. Справа (или под ним на узком окне) «Дела на сегодня»: строки `officeRows` — большое число, название, одна строка подробностей (заявки — `request.kind.*` и `shortFio` из `first`, «ещё N»; просроченные — «Анатомия — срок разработки 28.11»; на утверждении — названия через запятую; «не заполнено» — «Сидоров К. — 5 пар, 1 юнит», «ещё N»), вся строка — ссылка; строка `unfilled` раскрывается на месте списком со ссылками `#/dir/staff/<id>` (`aria-expanded`). Нет строк: при `setup` — надпись `home.today.wait`, иначе одна строка «Всё сделано». «Пары сегодня» (если `pairs` не `null`): время, группа, предмет, метка `PHASE_TONES`; строка — ссылка `#/journal/<subjectId>` при `journal.get`; пусто — «Сегодня пар нет». Ошибка запроса — `home.unavailable` и «Повторить»; без права `home.office` (старый сервер) — плитки пунктов меню `navFor` (решение плана 17). Прежний блок «Заявки: ждут вашего решения» и плитки разделов офиса больше не рисуются (их место — строки дел и меню). Один `home.office` на открытие главной (`leave()` забывает ответ).
 
 Словари (ru; ky и en — те же ключи): `home.greeting` «Добрый день, {name}», `home.setup.title` «С чего начать», `home.setup.progress` «Сделано {done} из {total}», `home.setup.step.<9 ключей>` («Настройки семестра», «Аудитории», «Группы», «Сотрудники», «Студенты», «Дисциплины», «Предметы — кто ведёт», «Ответственные за силлабусы», «Шаблон недели»), `home.setup.hint.staff` «Преподаватели, деканат», `.students` «Можно загрузить из Excel», `.subjects` «Дисциплина + группа + преподаватель», `.responsible` «В карточке дисциплины», `.template` «Пары пн–пт», `home.setup.half.1` «первая половина года», `.2` «вторая половина года», `home.setup.dates` «{start}–{end}, {half}», `home.setup.n.<rooms|groups|staff|students|disciplines|subjects>` (формы `one/few/many/other`: аудитория, группа, преподаватель, студент, дисциплина, предмет), `home.setup.n.responsible` «назначены {n} из {of}», `home.setup.act.add` «Добавить», `home.setup.act.fill` «Заполнить», `home.setup.act.assign` «Назначить», `home.setup.open` «Открыть», `home.today.title` «Дела на сегодня · {date}», `home.today.wait` «Появятся, когда журнал заполнен: заявки, силлабусы, «не заполнено», пары сегодня.», `home.today.done` «Всё сделано», `home.row.requests` «Заявки ждут решения», `home.row.overdue` «Силлабусы просрочены», `home.row.review` «Силлабусы на утверждении», `home.row.unfilled` «Преподаватели: «не заполнено»», `home.row.more` «ещё {n}», `home.row.devDue` «{name} — срок разработки {date}», `home.row.reviewDue` «{name} — срок рассмотрения {date}», `home.row.teacher` «{name} — {pairs} пар, {units} юн.», `home.pairs.title` «Пары сегодня», `home.pairs.none` «Сегодня пар нет», `home.pairs.col.time` «Время», `.group` «Группа», `.subject` «Предмет», `home.phase.done` «проведена», `.running` «идёт», `.late` «не начата», `.ahead` «впереди», `.missed` «не проведена», `home.unavailable` «Дела сейчас недоступны.».
+Сверка 01.12: ключей `request.kind.*` в словарях нет (есть только `request.target.*`) — добавить шесть: `request.kind.mark|current|self|control|work|exam` (ru, ky, en).
 
 - [ ] **Step 1: тесты** (`tests/siteHome.test.js`):
 
@@ -362,6 +363,8 @@ export function tabsOf(section, permissions, groupId);   // -> [{ name, href, te
 export function menuCurrent(view, params, role);          // -> имя пункта меню (решение плана 13)
 export function sectionOf(view, params, role);            // -> { section, tab } | null: какая полоска над экраном и какая вкладка выбрана
 ```
+
+Сверка 01.12: в `tests/ui.test.js` тесты на строках ~137, 170, 182 проверяют меню преподавателя и офиса вместе — проверки преподавателя переносятся без изменений. До задачи 7 `menuCurrent` и `sectionOf` для роли teacher отдают прежние значения `currentName` (меню преподавателя меняет только задача 7).
 
 `navFor(permissions, role)` для меню «office» → `[{ titleKey: null, items: [home, groups?, people?, schedule?, documents?] }, { titleKey: null, divider: true, items: [setup] }]` (вторая группа — только если у «Настройки» есть вкладка): `groups` — `#/dir/groups`, `dir.groups`, значок `layers`, право `dir.list:groups`; `people` — href первой вкладки, `nav.people`, `cap`; `schedule` — `#/schedule`, `nav.schedule`, `calendar`, право `schedule.list`; `documents` — href первой вкладки, `docs.title`, `clipboard`, `count: list.includes('syllabus.queue')` (число на утверждении — как сейчас); `setup` — href первой вкладки, `nav.setup`, `settings`. Без вкладок пункт не показывается. Меню преподавателя и студента не меняется (задача 7).
 
