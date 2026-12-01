@@ -104,7 +104,7 @@ test('a file fills the draft: the deanery, the administrator and a teacher (of h
   for (const role of ['admin', 'dean', 'teacher']) for (const action of ['dir.list', 'dir.save', 'dir.remove', 'import.apply']) assert.equal(can([role], action, 'topics'), false);
   assert.equal(can(['teacher'], 'dir.save', 'weekTemplate'), false);
   assert.deepEqual(listPermissions(['teacher']),
-    ['journal.get', 'journal.list', 'journal.log', 'journal.saveResults', 'journal.savePair',
+    ['home.teacher', 'journal.get', 'journal.list', 'journal.log', 'journal.saveResults', 'journal.savePair',
       'lesson.mine', 'lesson.get', 'lesson.start', 'lesson.endCheckin', 'lesson.finish',
       'schedule.mine', 'syllabus.apply', 'syllabus.attachFile', 'syllabus.dropFile', 'syllabus.file', 'syllabus.form', 'syllabus.get', 'syllabus.preview', 'syllabus.saveSection', 'syllabus.startDraft', 'syllabus.submit', 'teacher.mySubjects',
       'work.file', 'work.get', 'work.grade', 'work.list', 'work.overview', 'work.remove', 'work.save',
@@ -241,4 +241,9 @@ test('directory details: dir.summary and dir.card', () => {
     assert.equal(can(['student'], action, 'groups'), false);
   }
   assert.ok(listPermissions(['prorector']).includes('dir.card:rooms'));
+});
+
+test('home rights', () => {
+  assert.deepEqual(['admin', 'dean', 'prorector', 'teacher', 'student'].map((r) => can([r], 'home.office')), [true, true, true, false, false]);
+  assert.deepEqual(['admin', 'dean', 'prorector', 'teacher', 'student'].map((r) => can([r], 'home.teacher')), [false, false, false, true, false]);
 });

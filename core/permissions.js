@@ -16,6 +16,8 @@ const ANY_ACTIONS = ['auth.me', 'auth.changePassword', 'user.setLang'];
 
 // action -> role -> allowed tables (or true for actions without a table)
 const ROLE_ACTIONS = {
+  'home.office': { admin: true, dean: true, prorector: true },
+  'home.teacher': { teacher: true },
   'dir.list': { admin: LIST_TABLES, dean: LIST_TABLES, prorector: LIST_TABLES },
   'dir.summary': { admin: CARD, dean: CARD, prorector: CARD },
   'dir.card': { admin: CARD, dean: CARD, prorector: CARD },
