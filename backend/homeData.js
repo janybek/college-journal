@@ -10,7 +10,8 @@ import { readSheets } from './progressData.js';
 import { readOnce } from './readOnce.js';
 import { requestQueue } from './requestData.js';
 import { documentsBoard } from './documentsData.js';
-import { UNFILLED_SHEETS, unfilledCounts } from './unfilledData.js';
+import { UNFILLED_SHEETS, unfilledCounts, unfilledOf } from './unfilledData.js';
+import { workOverview } from './workData.js';
 
 const SHEETS = [...UNFILLED_SHEETS, 'staff', 'disciplines'];
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
@@ -59,4 +60,19 @@ export function homeOffice(rawStore, platform, user) {
     setup: can(roles, 'settings.save') ? setupOf(setupSteps({ ...rows, settings })) : null,
     requests: queue, syllabi, unfilled, pairs,
   };
+}
+
+// The home screen of a teacher: the works to check, the own unfilled and the own syllabus deadlines. Only what is the user's own.
+export function homeTeacher(rawStore, platform, user) {
+  const store = readOnce(rawStore);
+  const nowMs = platform.now();
+  const today = localDate(nowMs);
+  const time = localTime(nowMs);
+  const rows = readSheets(store, [...UNFILLED_SHEETS, 'staff']);
+  const clock = { today, time, settings: readSettings(rows.settings), scheme: readScheme(rows.settings) };
+  const toCheck = workOverview(store, platform, user).subjects.filter((x) => x.own && x.toCheck > 0)
+    .map((x) => ({ subjectId: x.subjectId, name: x.name, groupName: x.groupName, toCheck: x.toCheck }));
+  const syllabi = documentsBoard(store, platform, user).development.filter((r) => r.responsibleId === user.id)
+    .map((r) => ({ disciplineId: r.disciplineId, disciplineName: r.disciplineName, dueDate: r.dueDate, state: r.state }));
+  return { today, time, toCheck, unfilled: unfilledOf(rows, platform, user, user.id, clock), syllabi };
 }
