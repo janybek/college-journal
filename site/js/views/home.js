@@ -11,6 +11,7 @@ import { todayAction, clockText, cameMark } from '../lesson.js';
 import { homeCardLines } from '../work.js';
 import { topItems, firstLine, dayText } from '../announce.js';
 import { homeRepeats, homeRepeat, dayOf } from '../repeat.js';
+import { setupView, officeRows, rowDetail, unfilledLine, stepSummary, stepHint, stepAction, PHASE_TONES } from '../home.js';
 
 // Last known subjects of the signed-in teacher: shown at once, refreshed in the background on every visit.
 const subjects = { owner: null, list: null, errorKey: null, pending: null };
@@ -278,8 +279,11 @@ function renderStaff(root, user) {
   const parts = menuParts(role);
   const sections = [];
   if (permissions.includes('announce.list')) sections.push(announceBlock(user));
-  if (parts.includes('office')) {
-    if (permissions.includes('request.queue')) sections.push(requestsBlock(user));
+  const board = parts.includes('office') && permissions.includes('home.office');
+  const head = pageHeader({ id: 'home-name', title: user.fullName, lead: board || !role ? null : t('role.' + role) });
+  if (board) sections.push(officeHome(user, permissions, head.querySelector('h1')));
+  else if (parts.includes('office')) {
+    // an older server without home.office: the tiles of the menu
     for (const group of navFor(permissions, role).filter((candidate) => candidate.titleKey)) {
       sections.push(section('home-' + group.items[0].name, t(group.titleKey), el('ul', { class: 'tiles' }, group.items.map(tile))));
     }
@@ -289,7 +293,7 @@ function renderStaff(root, user) {
   if (parts.includes('subjects') && permissions.includes('repeat.list')) sections.push(repeatsBlock(user));
   if (parts.includes('subjects') && permissions.includes('teacher.mySubjects')) sections.push(subjectsSection(user));
   root.append(
-    pageHeader({ id: 'home-name', title: user.fullName, lead: role ? t('role.' + role) : null }),
+    head,
     ...(sections.length > 0 ? sections : [emptyState('info', el('p', {}, t('home.nothing')))]));
 }
 
@@ -314,7 +318,7 @@ export function leave() {
   clearInterval(here.poll);
   clearInterval(here.clock);
   here.pair = null;
-  Object.assign(requestCount, { owner: null, n: null, pending: null });
+  Object.assign(office, { owner: null, data: null, errorKey: null, pending: null });
   Object.assign(repeatHome, { owner: null, count: null, pending: null });
   Object.assign(repeatOwn, { owner: null, home: undefined, pending: null });
   Object.assign(announceHome, { owner: null, items: null, error: null, pending: null });
@@ -395,33 +399,6 @@ function loadLessons(user) {
       .finally(() => { if (mine()) lessons.pending = null; });
   }
   return lessons.pending;
-}
-
-// «Заявки: ждут вашего решения — N»: one request.queue each time the home screen is opened (leave() forgets the number); with none
-// waiting, or no answer, there is no block.
-const requestCount = { owner: null, n: null, pending: null };
-
-function requestsBlock(user) {
-  const holder = el('div', { class: 'home-requests', id: 'home-requests' });
-  const draw = () => {
-    holder.replaceChildren();
-    if (requestCount.n > 0) {
-      holder.append(el('a', { class: 'card home-requests__link', id: 'home-requests-link', href: '#/requests' },
-        el('span', { class: 'tile__icon' }, icon('clipboard')),
-        el('span', { class: 'home-requests__text' }, t('home.requests.waiting', { n: requestCount.n })),
-        icon('chevron', 'tile__go')));
-    }
-  };
-  if (requestCount.owner !== user.id) Object.assign(requestCount, { owner: user.id, n: null, pending: null });
-  if (requestCount.n === null && !requestCount.pending) {
-    const owner = user.id;
-    requestCount.pending = call('request.queue', {})
-      .then((data) => { if (requestCount.owner === owner) requestCount.n = Number.isInteger(data.waiting) ? data.waiting : 0; }, () => {})
-      .finally(() => { if (requestCount.owner === owner) requestCount.pending = null; });
-    requestCount.pending.then(draw);
-  }
-  draw();
-  return holder;
 }
 
 // «Мои повторники: N (срок вышел: M)»: one repeat.list each time the home screen is opened (leave() forgets the answer); with no open
@@ -550,6 +527,125 @@ function studentAnnounce(user) {
   }
   draw();
   return holder;
+}
+
+// ---- The home screen of the office: «С чего начать» while the journal is empty, «Дела на сегодня» and the pairs of today ----
+// One home.office each time the screen is opened (leave() forgets the answer).
+const office = { owner: null, data: null, errorKey: null, pending: null };
+
+function loadOffice(user) {
+  if (office.owner !== user.id) Object.assign(office, { owner: user.id, data: null, errorKey: null, pending: null });
+  if (!office.pending && !office.data) {
+    const owner = user.id;
+    const mine = () => office.owner === owner;
+    office.pending = call('home.office', {})
+      .then(
+        (data) => { if (mine()) Object.assign(office, { data, errorKey: null }); },
+        (error) => { if (mine()) office.errorKey = errorKey(error.code); },
+      )
+      .finally(() => { if (mine()) office.pending = null; });
+  }
+  return office.pending ?? Promise.resolve();
+}
+
+function officeHome(user, permissions, title) {
+  const host = el('div', { class: 'office-home', 'aria-live': 'polite' });
+  const draw = () => {
+    host.replaceChildren(...officeBody(user, permissions, title, () => { office.errorKey = null; loadOffice(user).then(draw); draw(); }));
+  };
+  title.textContent = user.fullName;
+  draw();
+  loadOffice(user).then(() => { if (host.isConnected) draw(); });
+  return host;
+}
+
+function officeBody(user, permissions, title, retry) {
+  const data = office.data;
+  if (!data) {
+    if (office.errorKey && !office.pending) {
+      return [el('div', { class: 'today__failed', role: 'alert' }, el('p', {}, t('home.unavailable')),
+        el('button', { type: 'button', class: 'button button--secondary', onclick: retry }, t('common.retry')))];
+    }
+    return [el('p', { class: 'loading' }, t('common.loading'))];
+  }
+  const setup = setupView(data.setup, permissions);
+  const date = weekdayDate(data.today);
+  title.textContent = setup ? t('home.greeting', { name: firstName(user.fullName) }) : t('home.today.title', { date });
+  const rows = officeRows(data, permissions);
+  const todayRows = rows.length > 0
+    ? el('ul', { class: 'office-rows' }, rows.map((row) => el('li', {}, officeRow(row, data))))
+    : el('p', { class: setup ? 'office-wait' : 'office-done' }, setup ? t('home.today.wait') : t('home.today.done'));
+  const pairs = data.pairs ? pairsCard(data.pairs, permissions) : null;
+  const second = setup
+    ? [el('section', { class: 'card office-card', 'aria-labelledby': 'office-today' },
+      el('h2', { class: 'section__title', id: 'office-today' }, t('home.today.title', { date })), todayRows), pairs]
+    : [pairs];
+  return [el('div', { class: 'office-grid' },
+    setup ? setupCard(setup) : todayRows,
+    el('div', { class: 'office-side' }, ...second))];
+}
+
+function firstName(fullName) {
+  const words = String(fullName ?? '').trim().split(/\s+/).filter(Boolean);
+  return words[1] ?? words[0] ?? '';
+}
+
+function setupCard(setup) {
+  return el('section', { class: 'card office-card office-setup', 'aria-labelledby': 'office-setup' },
+    el('h2', { class: 'section__title', id: 'office-setup' }, t('home.setup.title')),
+    el('p', { class: 'office-setup__progress' }, t('home.setup.progress', { done: setup.done, total: setup.total })),
+    el('div', {
+      class: 'office-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(setup.total), 'aria-valuenow': String(setup.done),
+    }, el('span', { class: 'office-bar__fill', style: 'width:' + Math.round((setup.done / setup.total) * 100) + '%' })),
+    el('ol', { class: 'office-steps' }, setup.items.map((item, index) => setupRow(item, index))));
+}
+
+function setupRow(item, index) {
+  const text = item.done ? stepSummary(item.step) : stepHint(item.step);
+  return el('li', { class: 'office-step' + (item.done ? ' is-done' : '') + (item.primary ? ' is-first' : '') },
+    el('span', { class: 'office-step__mark', 'aria-hidden': 'true' }, item.done ? icon('check') : String(index + 1)),
+    el('span', { class: 'office-step__text' },
+      el('span', { class: 'office-step__name' }, t('home.setup.step.' + item.key)),
+      text ? el('span', { class: 'office-step__hint' }, text) : null),
+    !item.done && item.href
+      ? el('a', { class: 'office-step__go' + (item.primary ? ' button button--primary' : ''), href: item.href }, stepAction(item.step, item.primary))
+      : null);
+}
+
+function officeRow(row, data) {
+  const body = [
+    el('span', { class: 'office-row__count office-row__count--' + (row.tone ?? row.key) }, String(row.count)),
+    el('span', { class: 'office-row__text' },
+      el('span', { class: 'office-row__name' }, t('home.row.' + row.key)),
+      el('span', { class: 'office-row__detail' }, rowDetail(row, data)))];
+  if (row.href) return el('a', { class: 'card office-row', href: row.href }, ...body, el('span', { class: 'office-row__go' }, t('home.setup.open'), icon('chevron')));
+  // «не заполнено» opens in place: the teachers, each a link to the card
+  const list = el('ul', { class: 'office-unfilled', hidden: true }, data.unfilled.map((x) => el('li', {},
+    el('a', { href: '#/dir/staff/' + encodeURIComponent(x.staffId) }, unfilledLine(x)))));
+  const toggle = el('button', {
+    type: 'button', class: 'card office-row', 'aria-expanded': 'false',
+    onclick: () => {
+      const open = toggle.getAttribute('aria-expanded') !== 'true';
+      toggle.setAttribute('aria-expanded', String(open));
+      list.hidden = !open;
+    },
+  }, ...body, el('span', { class: 'office-row__go' }, icon('chevron', 'office-row__caret')));
+  return el('div', { class: 'office-row-wrap' }, toggle, list);
+}
+
+function pairsCard(pairs, permissions) {
+  const link = permissions.includes('journal.get');
+  const body = pairs.length === 0
+    ? el('p', { class: 'office-wait' }, t('home.pairs.none'))
+    : el('div', { class: 'table-scroll' }, el('table', { class: 'table office-pairs' },
+      el('thead', {}, el('tr', {}, ['time', 'group', 'subject'].map((c) => el('th', { scope: 'col' }, t('home.pairs.col.' + c))), el('th', { scope: 'col' }, el('span', { class: 'visually-hidden' }, t('home.pairs.title'))))),
+      el('tbody', {}, pairs.map((pair) => el('tr', {},
+        el('td', {}, pair.startTime),
+        el('td', {}, pair.groupName),
+        el('td', {}, link ? el('a', { class: 'office-pairs__link', href: '#/journal/' + encodeURIComponent(pair.subjectId) }, pair.subjectName) : pair.subjectName),
+        el('td', {}, badge(t('home.phase.' + pair.phase), PHASE_TONES[pair.phase])))))));
+  return el('section', { class: 'card office-card', 'aria-labelledby': 'office-pairs' },
+    el('h2', { class: 'section__title', id: 'office-pairs' }, t('home.pairs.title')), body);
 }
 
 function section(id, title, body) {
