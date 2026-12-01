@@ -1,9 +1,10 @@
-import { t, getLang, LANGS } from './i18n.js';
+import { t, tCount, getLang, LANGS } from './i18n.js';
 import { getUser, getPref, setPref } from './session.js';
 import { el, avatar, iconButton, refresh } from './ui.js';
 import { icon } from './icons.js';
 import { currentTheme, toggleTheme } from './theme.js';
-import { menuParts, tabsOf, menuCurrent, sectionOf, SECTIONS } from './sections.js';
+import { menuParts, tabsOf, menuCurrent, sectionOf, groupOf, SECTIONS } from './sections.js';
+import { groupInfo, loadGroupInfo } from './groupHead.js';
 import { isTestSite } from './env.js';
 import { reviewCount, onReviewCount } from './reviewCount.js';
 
@@ -24,6 +25,12 @@ export function permissions() {
 }
 
 export { menuParts };
+
+// The id of the group whose strip stands over this screen of the signed-in person, or null.
+export const stripGroup = (view, params) => {
+  const user = getUser();
+  return user && user.kind !== 'student' ? groupOf(view, params, activeRole(user), user.permissions) : null;
+};
 
 // The role whose menu is shown: the one chosen on this device if the person still has it, else the first.
 export function activeRole(user) {
@@ -203,8 +210,10 @@ function staffFrame(user, view, params, main, { onLang, onLogout }) {
   const role = activeRole(user);
   const groups = navFor(user.permissions, role);
   const current = menuCurrent(view, params, role);
-  const strip = tabStrip(sectionOf(view, params, role), user.permissions);
-  if (strip) main.append(strip);
+  const groupId = groupOf(view, params, role, user.permissions);
+  const section = sectionOf(view, params, role);
+  const strip = tabStrip(section?.section === 'group' && groupId === null ? null : section, user.permissions);
+  if (strip) main.append(...(groupId === null ? [strip] : [groupLine(groupId), strip]));
   const body = el('div', { class: 'shell__body' }, topbar(groups, view, params, current, role, onLang), main);
   body.inert = drawerOpen;
   return el('div', { class: 'shell' + (drawerOpen ? ' is-drawer-open' : '') },
@@ -269,13 +278,24 @@ function officeCrumbs(groups, view, params, current, role) {
   const section = sectionOf(view, params, role);
   const tab = section && SECTIONS[section.section].find((candidate) => candidate.name === section.tab);
   const card = view === 'dirCard' || view === 'personCard';
-  const pageKey = tab ? tab.textKey : card ? 'dir.' + params.table : PAGE_KEYS[view];
+  const groupName = section?.section === 'group' ? groupInfo(section.groupId)?.name : null;
+  const pageKey = groupName ? null : tab ? tab.textKey : card ? 'dir.' + params.table : PAGE_KEYS[view];
   const listed = card && params.table !== 'groups' && permissions().includes('dir.list:' + params.table);
-  const hide = !pageKey || t(pageKey) === t(menuKey);
+  const hide = !groupName && (!pageKey || t(pageKey) === t(menuKey));
+  if (groupName) return el('p', { class: 'crumbs' }, el('span', { class: 'crumbs__group' }, t(menuKey)), icon('chevron', 'crumbs__sep'), el('span', { class: 'crumbs__page' }, groupName));
   return el('p', { class: 'crumbs' },
     el('span', { class: hide ? 'crumbs__page' : 'crumbs__group' }, t(menuKey)),
     hide ? null : [icon('chevron', 'crumbs__sep'),
       listed ? el('a', { class: 'crumbs__page crumbs__link', href: '#/dir/' + params.table }, t(pageKey)) : el('span', { class: 'crumbs__page' }, t(pageKey))]);
+}
+
+const groupLineText = (info) => (info ? t('group.head', { name: info.name }) + ' · ' + tCount('group.students', info.students) : t('group.title'));
+
+// «Группа 01-1 · 22 студента» over the tabs of a group; the words come on the place when the group is known.
+function groupLine(id) {
+  const line = el('p', { class: 'group-line' }, groupLineText(groupInfo(id)));
+  if (!groupInfo(id)) loadGroupInfo(id).then((info) => { if (info) line.textContent = groupLineText(info); });
+  return line;
 }
 
 // The strip of tabs over a screen, only when the section has more than one tab the person may open.

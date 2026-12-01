@@ -3,7 +3,8 @@ import { getUser } from '../session.js';
 import { t } from '../i18n.js';
 import { el, errorKey, avatar, avatarTone, badge, emptyState, note, pageHeader, searchField, selectField, refresh } from '../ui.js';
 import { icon } from '../icons.js';
-import { activeRole } from '../shell.js';
+import { activeRole, stripGroup } from '../shell.js';
+import { groupInfo, loadGroupInfo } from '../groupHead.js';
 import { examNote } from '../ledger.js';
 
 // «Ведомости» (#/ledger): the subjects whose ledger the person opens (ledger.list). The teacher role sees its own subjects
@@ -25,12 +26,13 @@ export function leave() {
   state = blank();
 }
 
-export function render(root) {
+export function render(root, params = {}) {
   if (state.data === null && !state.loading && state.loadErrorKey === null) load();
   const teacher = activeRole(getUser()) === 'teacher';
+  const strip = stripGroup('ledgerList', params);
   root.append(
-    pageHeader({ id: 'ledgers-title', title: t('ledger.title'), lead: t(teacher ? 'ledger.list.leadTeacher' : 'ledger.list.leadOffice') }),
-    state.data === null ? loadingBody() : body(teacher));
+    pageHeader({ id: 'ledgers-title', title: t('ledger.title'), lead: t(teacher ? 'ledger.list.leadTeacher' : 'ledger.list.leadOffice'), hideTitle: strip !== null }),
+    state.data === null || (strip !== null && !groupInfo(strip)) ? loadingBody(strip) : body(teacher, strip));
 }
 
 async function load() {
@@ -56,7 +58,8 @@ function retry() {
   refresh();
 }
 
-function loadingBody() {
+function loadingBody(strip = null) {
+  if (strip !== null && !groupInfo(strip)) loadGroupInfo(strip).then(() => refresh());
   if (!state.loadErrorKey) return el('p', { class: 'loading' }, t('common.loading'));
   const failure = emptyState('alert',
     el('p', {}, t(state.loadErrorKey)),
@@ -76,24 +79,25 @@ function marks(row) {
 
 const groupsOf = (rows) => [...new Set(rows.map((row) => row.groupName))].filter(Boolean).map((value) => ({ value, label: value }));
 
-function body(teacher) {
+function body(teacher, strip = null) {
   const { data } = state;
-  const rows = teacher ? data.subjects.filter((row) => row.own === true) : data.subjects;
+  const rows = teacher ? data.subjects.filter((row) => row.own === true)
+    : strip !== null ? data.subjects.filter((row) => row.groupName === groupInfo(strip).name) : data.subjects;
   const week = examNote(data.examWeek, data.today, { closed: false });
   const weekLine = week ? note('info', t(week.key, week.params), { id: 'ledgers-exam-note' }) : null;
   if (rows.length === 0) {
     return el('div', { class: 'ledgers' }, weekLine, emptyState('table', el('p', { class: 'empty__title', id: 'ledgers-empty' }, t('ledger.list.empty'))));
   }
   if (teacher) return el('div', { class: 'ledgers' }, weekLine, el('ul', { class: 'lg-cards', 'aria-labelledby': 'ledgers-title' }, rows.map(card)));
-  const groups = groupsOf(rows);
-  if (!groups.some((g) => g.value === state.groupName)) state.groupName = '';
+  const groups = strip !== null ? [] : groupsOf(rows);
+  if (strip !== null || !groups.some((g) => g.value === state.groupName)) state.groupName = '';
   const query = state.query.trim().toLocaleLowerCase();
   const shown = rows.filter((row) => (state.groupName === '' || row.groupName === state.groupName)
     && (query === '' || String(row.name).toLocaleLowerCase().includes(query)));
   return el('div', { class: 'ledgers' }, weekLine,
     el('section', { class: 'card table-card', 'aria-labelledby': 'ledgers-title' },
       el('div', { class: 'toolbar lg-toolbar' },
-        selectField({
+        strip !== null ? null : selectField({
           id: 'ledgers-group', label: t('ledger.list.col.group'), hideLabel: true, value: state.groupName,
           placeholder: t('ledger.list.allGroups'), options: groups,
           onChange: (value) => { state.groupName = value; refresh(); },

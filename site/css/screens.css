@@ -8825,3 +8825,13 @@ a.gr-card:hover { border-color: var(--primary-line); }
   .office-row__go:not(:has(.office-row__caret)) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .office-row__caret { transition: none; } }
+
+/* The line over the tabs of a group: «Группа 01-1 · 22 студента» */
+.group-line {
+  margin: 0 0 calc(var(--space-4) * -1);
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--text);
+}
+.page-head--bare { margin-top: calc(var(--space-4) * -1); }
+.page-head--bare:not(:has(.page-head__actions)) { display: none; }

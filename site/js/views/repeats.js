@@ -3,7 +3,8 @@ import { getUser } from '../session.js';
 import { t } from '../i18n.js';
 import { el, errorKey, avatar, badge, emptyState, pageHeader, searchField, selectField, refresh } from '../ui.js';
 import { icon } from '../icons.js';
-import { activeRole } from '../shell.js';
+import { activeRole, stripGroup } from '../shell.js';
+import { groupInfo, loadGroupInfo } from '../groupHead.js';
 import { REPEAT_STATES, stateBadge, filterOptions, filterRepeats, orderLine, dayOf } from '../repeat.js';
 import { wordTone } from '../ledger.js';
 import { openEnrol } from './repeatEnrol.js';
@@ -29,17 +30,18 @@ export function leave() {
   state = blank();
 }
 
-export function render(root) {
+export function render(root, params = {}) {
   if (state.data === null && !state.loading && state.loadErrorKey === null) load();
   const teacher = activeRole(getUser()) === 'teacher';
+  const strip = stripGroup('repeats', params);
   const manage = state.data !== null && state.data.can.enrol === true;
   const leadKey = teacher ? 'repeat.lead.mine' : manage ? 'repeat.lead.manage' : 'repeat.lead.read';
   root.append(
     pageHeader({
-      id: 'repeats-title', title: t(teacher ? 'repeat.mine.title' : 'repeat.title'), lead: state.data === null ? null : t(leadKey),
+      id: 'repeats-title', hideTitle: strip !== null, title: t(teacher ? 'repeat.mine.title' : 'repeat.title'), lead: state.data === null ? null : t(leadKey),
       actions: manage ? el('button', { type: 'button', class: 'button button--primary', id: 'repeat-enrol-open', onclick: openWindow }, icon('plus'), t('repeat.enrol')) : null,
     }),
-    state.data === null ? loadingBody() : body(teacher));
+    state.data === null || (strip !== null && !groupInfo(strip)) ? loadingBody(strip) : body(teacher, strip));
 }
 
 async function load() {
@@ -65,7 +67,8 @@ function retry() {
   refresh();
 }
 
-function loadingBody() {
+function loadingBody(strip = null) {
+  if (strip !== null && !groupInfo(strip)) loadGroupInfo(strip).then(() => refresh());
   if (!state.loadErrorKey) return el('p', { class: 'loading' }, t('repeat.loading'));
   const failure = emptyState('alert',
     el('p', {}, t(state.loadErrorKey)),
@@ -80,23 +83,23 @@ function openWindow() {
 
 const options = (list) => list.map((value) => ({ value, label: value }));
 
-function body(teacher) {
+function body(teacher, strip = null) {
   const { data } = state;
-  const mine = filterRepeats(data.repeats, { own: teacher });
+  const mine = filterRepeats(data.repeats, { own: teacher }).filter((row) => strip === null || row.groupName === groupInfo(strip).name);
   if (mine.length === 0) {
     return emptyState('table',
       el('p', { class: 'empty__title', id: 'repeats-empty' }, t('repeat.empty')),
       data.can.enrol ? el('p', {}, t('repeat.empty.manage')) : null);
   }
   const found = filterOptions(mine);
-  if (!found.groups.includes(state.group)) state.group = '';
+  if (strip !== null || !found.groups.includes(state.group)) state.group = '';
   if (!found.subjects.includes(state.subject)) state.subject = '';
   const query = state.query.trim().toLocaleLowerCase();
   const shown = filterRepeats(mine, { group: state.group, subject: state.subject, state: state.state })
     .filter((row) => query === '' || row.studentName.toLocaleLowerCase().includes(query));
   return el('section', { class: 'card table-card', 'aria-labelledby': 'repeats-title' },
     el('div', { class: 'toolbar lg-toolbar' },
-      selectField({
+      strip !== null ? null : selectField({
         id: 'repeats-group', label: t('repeat.filter.group'), hideLabel: true, value: state.group,
         placeholder: t('repeat.allGroups'), options: options(found.groups),
         onChange: (value) => { state.group = value; refresh(); },

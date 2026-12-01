@@ -6,7 +6,7 @@ import {
   avatar, badge, emptyState, iconButton, note, pageHeader,
 } from '../ui.js';
 import { icon } from '../icons.js';
-import { permissions } from '../shell.js';
+import { permissions, stripGroup } from '../shell.js';
 import { DIRECTORIES, FIELDS, STAFF_ROLES } from './directoryConfig.js';
 import { t, tCount, getLang, LANGS, DEFAULT_LANG } from '../i18n.js';
 import { attendanceTone, cardHref, infoById, groupNowLabel, percentText, roomNowLabel, syllabusCountBadges, takeEditFromCard, termNote } from '../dirInfo.js';
@@ -47,12 +47,13 @@ export function render(root, params) {
     load(state);
   }
   applyAddress(params);
+  state.strip = stripGroup('directory', params) !== null;
   const { table } = state;
   const add = state.rows !== null && can('dir.save', table)
     ? el('button', { type: 'button', id: 'dir-add', class: 'button button--primary', onclick: () => openEdit(null) }, icon('plus'), t(`dir.${table}.add`))
     : null;
   root.append(
-    pageHeader({ id: 'dir-title', title: t('dir.' + table), lead: t(`dir.${table}.hint`), actions: add }),
+    pageHeader({ id: 'dir-title', title: t('dir.' + table), lead: t(`dir.${table}.hint`), actions: add, hideTitle: state.strip }),
     state.rows === null ? loadingBody() : listing());
   if (state.dialog) showModal(root, dialogFor(state.dialog));
 }
@@ -260,7 +261,7 @@ function listing() {
 
   const toolbar = el('div', { class: 'toolbar' },
     searchField({ id: 'dir-search', label: t('dir.search'), value: state.query, onInput: (value) => { state.query = value; applyFilter(); } }),
-    config.groupFilter ? selectField({
+    config.groupFilter && !state.strip ? selectField({
       id: 'dir-group', label: t('field.groupId'), value: state.groupFilter, placeholder: t('dir.allGroups'), hideLabel: true,
       options: groupOptions(), onChange: (value) => { state.groupFilter = value; applyFilter(); },
     }) : null,

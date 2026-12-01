@@ -3,7 +3,7 @@ import { getUser } from '../session.js';
 import { t } from '../i18n.js';
 import { el, errorKey, avatar, avatarTone, badge, emptyState, pageHeader, selectField, refresh } from '../ui.js';
 import { icon } from '../icons.js';
-import { activeRole } from '../shell.js';
+import { activeRole, stripGroup } from '../shell.js';
 import { listRows, listBadges } from '../journal.js';
 
 // «Журналы» (#/journal): the subjects whose journal the person opens (journal.list). A row is a subject of a group:
@@ -34,9 +34,10 @@ export function render(root, params = {}) {
   }
   if (state.data === null && !state.loading && state.loadErrorKey === null) load();
   const teacher = activeRole(getUser()) === 'teacher';
+  const strip = stripGroup('journalList', params) !== null;
   root.append(
-    pageHeader({ id: 'journals-title', title: t('journal.list.title'), lead: t(teacher ? 'journal.list.leadTeacher' : 'journal.list.leadOffice') }),
-    state.data === null ? loadingBody() : body(teacher));
+    pageHeader({ id: 'journals-title', title: t('journal.list.title'), lead: t(teacher ? 'journal.list.leadTeacher' : 'journal.list.leadOffice'), hideTitle: strip }),
+    state.data === null ? loadingBody() : body(teacher, strip));
 }
 
 // Reads the list; the table on screen stays until the new one comes.
@@ -79,7 +80,7 @@ function groupsOf(rows) {
   return [...seen].map(([value, label]) => ({ value, label }));
 }
 
-function body(teacher) {
+function body(teacher, strip) {
   const rows = listRows(state.data.subjects, teacher ? 'teacher' : 'office');
   if (rows.length === 0) {
     return emptyState('table', el('p', { class: 'empty__title', id: 'journals-empty' }, t('journal.list.empty')));
@@ -88,7 +89,7 @@ function body(teacher) {
   if (!groups.some((group) => group.value === state.groupId)) state.groupId = '';
   const shown = state.groupId === '' ? rows : rows.filter((row) => row.groupId === state.groupId);
   return el('section', { class: 'card table-card journals', 'aria-labelledby': 'journals-title' },
-    teacher ? null : el('div', { class: 'toolbar journals__toolbar' },
+    teacher || strip ? null : el('div', { class: 'toolbar journals__toolbar' },
       selectField({
         id: 'journals-group', label: t('field.groupId'), hideLabel: true, value: state.groupId,
         placeholder: t('journal.list.allGroups'), options: groups,

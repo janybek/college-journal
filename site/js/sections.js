@@ -16,9 +16,9 @@ export const SECTIONS = {
   setup: rows([['settings', '#/settings', 'settings.title', 'settings.get'], ['weekTemplate', '#/template', 'template.title', 'dir.list:weekTemplate'],
     ['disciplines', '#/dir/disciplines', 'dir.disciplines', 'dir.list:disciplines'], ['rooms', '#/dir/rooms', 'dir.rooms', 'dir.list:rooms'],
     ['subjects', '#/subjects', 'subjects.title', 'subjects.overview'], ['import', '#/import', 'import.title', 'import.apply:*']]),
-  group: rows([['overview', '#/dir/groups/', 'nav.overview', 'dir.card:groups'], ['journals', '#/journal/group/', 'journal.title', 'journal.list'],
-    ['ledgers', '#/ledger/group/', 'ledger.title', 'ledger.list'], ['schedule', '#/schedule/group/', 'schedule.title', 'schedule.list'],
-    ['students', '#/dir/students/group/', 'dir.students', 'dir.list:students'], ['repeats', '#/repeats/group/', 'nav.repeats', 'repeat.list']]),
+  group: rows([['overview', '#/dir/groups/', 'group.tab.overview', 'dir.card:groups'], ['journals', '#/journal/group/', 'group.tab.journal', 'journal.list'],
+    ['ledgers', '#/ledger/group/', 'group.tab.ledger', 'ledger.list'], ['schedule', '#/schedule/group/', 'group.tab.schedule', 'schedule.list'],
+    ['students', '#/dir/students/group/', 'group.tab.students', 'dir.list:students'], ['repeats', '#/repeats/group/', 'group.tab.repeats', 'repeat.list']]),
   teacherDocuments: [], mySubjects: [],
 };
 
@@ -38,6 +38,7 @@ export function menuCurrent(view, params, role) {
   switch (view) {
     case 'home': return 'home';
     case 'journalList': case 'journal': case 'ledger': return 'groups';
+    case 'ledgerList': case 'repeats': if (params.groupId !== undefined) return 'groups'; return 'documents';
     case 'schedule': return params.groupId !== undefined ? 'groups' : 'schedule';
     case 'directory': case 'dirCard':
       if (table === 'groups' || (table === 'students' && params.groupId !== undefined)) return 'groups';
@@ -45,7 +46,7 @@ export function menuCurrent(view, params, role) {
     case 'personCard': return 'people';
     case 'journalLog': return params.subjectId !== undefined ? 'groups' : 'documents';
     case 'settings': case 'weekTemplate': case 'subjects': case 'import': return 'setup';
-    case 'documents': case 'docCard': case 'requests': case 'ledgerList': case 'repeats': case 'repeat': case 'tasks': case 'task':
+    case 'documents': case 'docCard': case 'requests': case 'repeat': case 'tasks': case 'task':
     case 'stateExams': case 'stateExam': case 'announcements': case 'syllabus': case 'syllabusForm': return 'documents';
     default: return view;
   }
@@ -91,4 +92,11 @@ export function sectionOf(view, params, role) {
   if (view === 'journalLog' && params.subjectId === undefined) return { section: 'documents', tab: 'journalLog' };
   if (DOCUMENT_TABS[view]) return { section: 'documents', tab: DOCUMENT_TABS[view] };
   return null;
+}
+
+// The id of the group whose strip stands over the screen, or null. Whoever may not open the card of a group has no strip.
+export function groupOf(view, params, role, permissions) {
+  const section = sectionOf(view, params, role);
+  const list = Array.isArray(permissions) ? permissions : [];
+  return section?.section === 'group' && list.includes('dir.card:groups') ? section.groupId : null;
 }

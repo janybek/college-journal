@@ -190,11 +190,11 @@ export function dataTable({ caption = null, columns, rows, className = '' }) {
 }
 
 // The heading of a screen: title, an optional line under it, and buttons on the right.
-export function pageHeader({ id, title, lead = null, actions = null }) {
-  return el('header', { class: 'page-head' },
+export function pageHeader({ id, title, lead = null, actions = null, hideTitle = false }) {
+  return el('header', { class: 'page-head' + (hideTitle ? ' page-head--bare' : '') },
     el('div', { class: 'page-head__text' },
-      el('h1', { class: 'page-title', id }, title),
-      lead ? el('p', { class: 'page-lead' }, lead) : null),
+      el('h1', { class: 'page-title' + (hideTitle ? ' visually-hidden' : ''), id }, title),
+      lead && !hideTitle ? el('p', { class: 'page-lead' }, lead) : null),
     actions ? el('div', { class: 'page-head__actions' }, actions) : null);
 }
 

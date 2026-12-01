@@ -1,7 +1,8 @@
 import { call } from '../api.js';
 import { t, tCount } from '../i18n.js';
 import { el, errorKey, badge, emptyState, note, pageHeader, refresh } from '../ui.js';
-import { permissions } from '../shell.js';
+import { permissions, stripGroup } from '../shell.js';
+import { rememberGroupInfo } from '../groupHead.js';
 import { pairFlags } from '../pairs.js';
 import {
   attendanceTone, cardHref, countBadges, FIRST_STUDENTS, fullDate, groupNowLabel, markEditFromCard, percentText, roomNowLabel,
@@ -47,7 +48,7 @@ export function render(root, params) {
   }
   // A failed change of the week keeps the old week on the screen and says so above it.
   root.append(...[
-    pageHeader({ id: 'card-title', title: t(`dir.card.${table}.title`, { name: nameOf(state.data) }), lead: lead(), actions: actions() }),
+    pageHeader({ id: 'card-title', title: t(`dir.card.${table}.title`, { name: nameOf(state.data) }), lead: lead(), actions: actions(), hideTitle: strip()}),
     state.errorCode === null ? null : note('error', t(errorKey(state.errorCode)), { role: 'alert' }),
     state.progressFailed ? note('info', t('dir.progress.unavailable')) : null,
     ...BODIES[table](state.data),
@@ -68,6 +69,7 @@ async function load() {
     const [data, figures] = await Promise.all([call('dir.card', request), progress]);
     if (state !== owner || owner.ticket !== ticket) return;
     owner.data = data;
+    if (owner.table === 'groups') rememberGroupInfo(owner.id, data);
     owner.progress = figures || null;
     owner.progressFailed = figures === false;
     owner.errorCode = null;
@@ -79,6 +81,9 @@ async function load() {
   }
   refresh();
 }
+
+// The tabs of a group stand over its card, so it has no title and no buttons to its other screens.
+const strip = () => state.table === 'groups' && stripGroup('dirCard', { table: state.table, id: state.id }) !== null;
 
 const nameOf = (data) => (data.group ?? data.room ?? data.discipline).name;
 
@@ -105,7 +110,7 @@ function link(id, href, text) {
 function actions() {
   const { table, id } = state;
   const buttons = [];
-  if (table === 'groups') {
+  if (table === 'groups' && !strip()) {
     if (can('schedule.list')) buttons.push(link('card-schedule', '#/schedule/group/' + encodeURIComponent(id), t('dir.card.schedule')));
     if (can('journal.list')) buttons.push(link('card-journal', '#/journal/group/' + encodeURIComponent(id), t('dir.card.journal')));
   }

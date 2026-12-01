@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { listPermissions } from '../core/permissions.js';
 import { resolveRoute } from '../site/js/router.js';
 import { navFor, menuParts } from '../site/js/shell.js';
-import { tabsOf, menuCurrent, sectionOf } from '../site/js/sections.js';
+import { tabsOf, menuCurrent, sectionOf, groupOf } from '../site/js/sections.js';
 
 const ROLESETS = [['admin'], ['dean'], ['prorector'], ['teacher'], ['dean', 'teacher']];
 const OLD = {
@@ -60,4 +60,20 @@ test('menuCurrent and sectionOf for the deanery', () => {
   assert.equal(sectionOf('home', {}, 'dean'), null);
   assert.equal(sectionOf('requests', {}, 'teacher'), null);
   assert.equal(menuCurrent('journal', {}, 'teacher'), 'journalList');
+});
+
+test('the tabs of a group and the screens under its strip', () => {
+  const dean = listPermissions(['dean']);
+  assert.deepEqual(tabsOf('group', listPermissions(['prorector']), 'g1').map((x) => x.href),
+    ['#/dir/groups/g1', '#/journal/group/g1', '#/ledger/group/g1', '#/schedule/group/g1', '#/dir/students/group/g1', '#/repeats/group/g1']);
+  assert.equal(groupOf('journalList', { groupId: 'g1' }, 'dean', dean), 'g1');
+  assert.equal(groupOf('journalList', { groupId: 'g1' }, 'teacher', listPermissions(['teacher'])), null);
+  assert.equal(groupOf('journalList', {}, 'dean', dean), null);
+  assert.equal(groupOf('dirCard', { table: 'groups', id: 'g2' }, 'dean', dean), 'g2');
+  assert.equal(groupOf('dirCard', { table: 'rooms', id: 'r' }, 'dean', dean), null);
+  assert.equal(groupOf('journalList', { groupId: 'g1' }, 'dean', ['journal.list']), null);
+  assert.equal(menuCurrent('ledgerList', { groupId: 'g1' }, 'dean'), 'groups');
+  assert.equal(menuCurrent('ledgerList', {}, 'dean'), 'documents');
+  assert.equal(menuCurrent('repeats', { groupId: 'g1' }, 'dean'), 'groups');
+  assert.equal(menuCurrent('repeats', {}, 'dean'), 'documents');
 });

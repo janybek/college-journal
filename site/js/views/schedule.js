@@ -5,7 +5,7 @@ import {
   emptyState, note, pageHeader, unmarkField, badge, iconButton, dataTable,
 } from '../ui.js';
 import { icon } from '../icons.js';
-import { permissions } from '../shell.js';
+import { permissions, stripGroup } from '../shell.js';
 import { getToken } from '../session.js';
 import { addDays, addMinutes, isDate, isTime, mondayOf } from '../dates.js';
 import { groupByDay, pairFlags, canEditPair, canRestorePair, pairPatch, templateHref, inExamWeek, examDayLabel } from '../pairs.js';
@@ -86,7 +86,8 @@ export function render(root, params = {}) {
   state.wantedGroup = params.groupId;
   if (state.refs !== null) applyGroup(state, params.groupId);
   if (state.refs === null && state.refsErrorKey === null && !state.refsPending) loadRefs(state);
-  root.append(pageHeader({ id: 'schedule-title', title: t('schedule.title'), lead: t(canChange() ? 'schedule.leadEdit' : 'schedule.lead') }));
+  state.strip = stripGroup('schedule', params) !== null;
+  root.append(pageHeader({ id: 'schedule-title', title: t('schedule.title'), lead: t(canChange() ? 'schedule.leadEdit' : 'schedule.lead'), hideTitle: state.strip }));
   if (state.refs === null) {
     root.append(failedOrLoading(state.refsErrorKey, () => { state.refsErrorKey = null; refresh(); }));
     return;
@@ -241,7 +242,7 @@ function weekTools() {
     ? state.refs.groups.map((group) => ({ value: group.id, label: group.name }))
     : state.refs.teachers.map((person) => ({ value: person.id, label: person.fullName }));
   return [
-    options.length > 0 ? selectField({
+    options.length > 0 && !(byGroup && state.strip) ? selectField({
       id: 'schedule-who', label: t(byGroup ? 'field.groupId' : 'schedule.teacher'), hideLabel: true,
       value: byGroup ? state.groupId : state.teacherId, options,
       onChange: (value) => show(byGroup ? { groupId: value } : { teacherId: value }, 'schedule-who'),
