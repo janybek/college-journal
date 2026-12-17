@@ -4,7 +4,7 @@ import { t } from '../i18n.js';
 import { el, errorKey, avatar, badge, emptyState, pageHeader, searchField, selectField, refresh } from '../ui.js';
 import { icon } from '../icons.js';
 import { activeRole, stripGroup } from '../shell.js';
-import { groupInfo, groupInfoFailed, loadGroupInfo, retryGroupInfo, forgetGroupFailures } from '../groupHead.js';
+import { groupInfo, groupInfoFailed, loadGroupInfo, retryGroupInfo } from '../groupHead.js';
 import { REPEAT_STATES, stateBadge, filterOptions, filterRepeats, orderLine, dayOf } from '../repeat.js';
 import { wordTone } from '../ledger.js';
 import { openEnrol } from './repeatEnrol.js';
@@ -26,7 +26,6 @@ const blank = () => ({
 let state = blank();
 
 export function leave() {
-  forgetGroupFailures();
   document.getElementById('repeat-enrol-dialog')?.remove();
   state = blank();
 }

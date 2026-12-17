@@ -8772,7 +8772,7 @@ a.gr-card:hover { border-color: var(--primary-line); }
 
 /* Home of the office: «С чего начать» and «Дела на сегодня» */
 .office-grid { display: grid; gap: var(--space-4); align-items: start; }
-.office-side { display: grid; gap: var(--space-4); min-width: 0; }
+.office-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); min-width: 0; }
 .office-card { padding: var(--space-5); }
 .office-card > .section__title { margin: 0 0 var(--space-3); }
 .office-wait, .office-done { margin: 0; color: var(--text-muted); }

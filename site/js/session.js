@@ -34,7 +34,7 @@ export function getUser() {
 }
 
 export function setSession({ token, user }) {
-  forgetGroupInfo();
+  if (getUser()?.id !== user?.id) forgetGroupInfo();   // the same person refreshed: the memory stays
   write(KEYS.token, token);
   write(KEYS.user, JSON.stringify(user));
 }

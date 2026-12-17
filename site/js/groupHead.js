@@ -2,6 +2,7 @@
 // the card of a group hands in its own answer.
 const known = new Map();
 const asked = new Map();
+let generation = 0;         // grows with every drop of the memory: an answer of an earlier generation is not written
 const failed = new Map();   // group -> error code of an answer that did not come: not asked again until «Повторить» or a new opening of a screen
 
 export const groupInfo = (id) => known.get(id) ?? null;
@@ -13,12 +14,13 @@ export function rememberGroupInfo(id, data) {
 
 // A renamed group, or another person signed in: what was known is dropped.
 export function forgetGroupInfo() {
+  generation += 1;
   known.clear();
   asked.clear();
   failed.clear();
 }
 
-// A screen was left: the next opening asks again.
+// Another screen is shown: a failure is asked again on the next opening.
 export const forgetGroupFailures = () => failed.clear();
 
 export function retryGroupInfo(id) {
@@ -30,8 +32,10 @@ export function loadGroupInfo(id) {
   if (failed.has(id)) return Promise.resolve(null);
   if (!asked.has(id)) {
     // api.js is loaded here, not above: the tests read this file in Node, where it cannot be loaded
-    asked.set(id, import('./api.js').then(({ call }) => call('dir.card', { table: 'groups', id })).then((data) => { rememberGroupInfo(id, data); return known.get(id); })
-      .catch((error) => { asked.delete(id); failed.set(id, error?.code ?? 'internal'); return null; }));
+    const mine = generation;
+    asked.set(id, import('./api.js').then(({ call }) => call('dir.card', { table: 'groups', id }))
+      .then((data) => { if (mine !== generation) return loadGroupInfo(id); rememberGroupInfo(id, data); return known.get(id); },
+        (error) => { if (mine !== generation) return loadGroupInfo(id); asked.delete(id); failed.set(id, error?.code ?? 'internal'); return null; }));
   }
   return asked.get(id);
 }

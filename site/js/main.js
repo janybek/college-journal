@@ -1,6 +1,7 @@
 import { API_URL } from '../config.js';
 import { call, onSessionEnd } from './api.js';
 import { getToken, getUser, setSession, clearSession, getPref, setPref } from './session.js';
+import { forgetGroupFailures } from './groupHead.js';
 import { resolveRoute } from './router.js';
 import { t, getLang, setLang, pickLang, applyOverrides, onTextsChange } from './i18n.js';
 import { onRefresh, onSessionStart, isLeaveHeld, mayLeave } from './ui.js';
@@ -58,6 +59,7 @@ function renderCurrent() {
   const { view, params } = resolveRoute(location.hash, user);
   const sameView = view === shownView;
   if (!sameView && shownView !== null && VIEWS[shownView].leave) VIEWS[shownView].leave();
+  if (!sameView) forgetGroupFailures();
   shownHash = location.hash;
   const focus = sameView ? rememberFocus() : null;
   document.title = t('app.name');

@@ -4,7 +4,7 @@ import { t } from '../i18n.js';
 import { el, errorKey, avatar, avatarTone, badge, emptyState, note, pageHeader, searchField, selectField, refresh } from '../ui.js';
 import { icon } from '../icons.js';
 import { activeRole, stripGroup } from '../shell.js';
-import { groupInfo, groupInfoFailed, loadGroupInfo, retryGroupInfo, forgetGroupFailures } from '../groupHead.js';
+import { groupInfo, groupInfoFailed, loadGroupInfo, retryGroupInfo } from '../groupHead.js';
 import { examNote } from '../ledger.js';
 
 // «Ведомости» (#/ledger): the subjects whose ledger the person opens (ledger.list). The teacher role sees its own subjects
@@ -23,7 +23,6 @@ const blank = () => ({
 let state = blank();
 
 export function leave() {
-  forgetGroupFailures();
   state = blank();
 }
 
