@@ -4,7 +4,7 @@ import { t } from '../i18n.js';
 import { el, errorKey, avatar, avatarTone, badge, emptyState, note, pageHeader, searchField, selectField, refresh } from '../ui.js';
 import { icon } from '../icons.js';
 import { activeRole, stripGroup } from '../shell.js';
-import { groupInfo, groupInfoFailed, loadGroupInfo, retryGroupInfo } from '../groupHead.js';
+import { groupInfo, groupInfoFailed, loadGroupInfoThen, retryGroupInfo } from '../groupHead.js';
 import { examNote } from '../ledger.js';
 
 // «Ведомости» (#/ledger): the subjects whose ledger the person opens (ledger.list). The teacher role sees its own subjects
@@ -63,7 +63,7 @@ function retry(strip) {
 
 function loadingBody(strip = null) {
   const groupCode = strip !== null ? groupInfoFailed(strip) : null;
-  if (strip !== null && !groupInfo(strip) && groupCode === null) loadGroupInfo(strip).then(() => refresh());
+  if (strip !== null && !groupInfo(strip) && groupCode === null) loadGroupInfoThen(strip, refresh);
   const errorKeyNow = state.loadErrorKey ?? (groupCode !== null ? errorKey(groupCode) : null);
   if (!errorKeyNow) return el('p', { class: 'loading' }, t('common.loading'));
   const failure = emptyState('alert',

@@ -34,8 +34,14 @@ export function loadGroupInfo(id) {
     // api.js is loaded here, not above: the tests read this file in Node, where it cannot be loaded
     const mine = generation;
     asked.set(id, import('./api.js').then(({ call }) => call('dir.card', { table: 'groups', id }))
-      .then((data) => { if (mine !== generation) return loadGroupInfo(id); rememberGroupInfo(id, data); return known.get(id); },
-        (error) => { if (mine !== generation) return loadGroupInfo(id); asked.delete(id); failed.set(id, error?.code ?? 'internal'); return null; }));
+      .then((data) => { if (mine !== generation) return null; rememberGroupInfo(id, data); return known.get(id); },
+        (error) => { if (mine !== generation) return null; asked.delete(id); failed.set(id, error?.code ?? 'internal'); return null; }));
   }
   return asked.get(id);
+}
+
+// A screen waits for the group: it is redrawn only when the answer is in the memory (or its failure is). A late answer
+// of an earlier generation gives null and nothing is redrawn: the screen that dropped the memory asks for itself.
+export function loadGroupInfoThen(id, redraw) {
+  loadGroupInfo(id).then(() => { if (groupInfo(id) || groupInfoFailed(id)) redraw(); });
 }

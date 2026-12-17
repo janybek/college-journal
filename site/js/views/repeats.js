@@ -4,7 +4,7 @@ import { t } from '../i18n.js';
 import { el, errorKey, avatar, badge, emptyState, pageHeader, searchField, selectField, refresh } from '../ui.js';
 import { icon } from '../icons.js';
 import { activeRole, stripGroup } from '../shell.js';
-import { groupInfo, groupInfoFailed, loadGroupInfo, retryGroupInfo } from '../groupHead.js';
+import { groupInfo, groupInfoFailed, loadGroupInfoThen, retryGroupInfo } from '../groupHead.js';
 import { REPEAT_STATES, stateBadge, filterOptions, filterRepeats, orderLine, dayOf } from '../repeat.js';
 import { wordTone } from '../ledger.js';
 import { openEnrol } from './repeatEnrol.js';
@@ -72,7 +72,7 @@ function retry(strip) {
 
 function loadingBody(strip = null) {
   const groupCode = strip !== null ? groupInfoFailed(strip) : null;
-  if (strip !== null && !groupInfo(strip) && groupCode === null) loadGroupInfo(strip).then(() => refresh());
+  if (strip !== null && !groupInfo(strip) && groupCode === null) loadGroupInfoThen(strip, refresh);
   const errorKeyNow = state.loadErrorKey ?? (groupCode !== null ? errorKey(groupCode) : null);
   if (!errorKeyNow) return el('p', { class: 'loading' }, t('repeat.loading'));
   const failure = emptyState('alert',

@@ -26,13 +26,13 @@ test('a failed answer is remembered: asked once, again only after «Повтор
   assert.equal(groupInfoFailed('g2'), null);
 });
 
-test('an answer that comes after the memory was dropped is not written; the group is asked once more', async () => {
+test('an answer that comes after the memory was dropped gives null and asks nothing more', async () => {
   forgetGroupInfo();
   const first = loadGroupInfo('g3');
-  forgetGroupInfo();                   // another person signed in while the answer was on its way
-  assert.equal(await first, null);     // in Node the second ask fails too: nothing of the first generation is written
+  forgetGroupInfo();                   // another person signed in, or the session ended, while the answer was on its way
+  assert.equal(await first, null);
   assert.equal(groupInfo('g3'), null);
-  assert.notEqual(groupInfoFailed('g3'), null);
+  assert.equal(groupInfoFailed('g3'), null);
 });
 
 test('the same person refreshed keeps the memory, another person drops it', () => {
