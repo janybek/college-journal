@@ -87,8 +87,15 @@ export function rowDetail(row, data) {
   return '';
 }
 
+// «Иванов И. — 2 пары, 1 юн.»: a part that is zero is not written.
 export function unfilledLine(x) {
-  return t('home.row.teacher', { name: shortFio(x.fullName), pairs: x.pairs, units: x.units });
+  const parts = [x.pairs > 0 ? tCount('home.row.pairsN', x.pairs) : null, x.units > 0 ? tCount('home.row.unitsN', x.units) : null].filter(Boolean);
+  return parts.length > 0 ? t('home.row.teacher', { name: shortFio(x.fullName), parts: parts.join(', ') }) : shortFio(x.fullName);
+}
+
+// «пар без отметок: 2, юнитов: 1» of the teacher's own row, without the zero part.
+export function ownUnfilledLine(pairs, units) {
+  return [pairs > 0 ? t('home.row.unfilledPairs', { count: pairs }) : null, units > 0 ? t('home.row.unfilledUnits', { count: units }) : null].filter(Boolean).join(', ');
 }
 
 // What a done step says about itself («12 аудиторий», «1.09–31.12, первая половина года»); '' when there is nothing to say.

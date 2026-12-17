@@ -34,9 +34,9 @@ export function render(root, params = {}) {
   }
   if (state.data === null && !state.loading && state.loadErrorKey === null) load();
   const teacher = activeRole(getUser()) === 'teacher';
-  const strip = stripGroup('journalList', params) !== null;
+  const strip = stripGroup('journalList', params);
   root.append(
-    pageHeader({ id: 'journals-title', title: t('journal.list.title'), lead: t(teacher ? 'journal.list.leadTeacher' : 'journal.list.leadOffice'), hideTitle: strip }),
+    pageHeader({ id: 'journals-title', title: t('journal.list.title'), lead: t(teacher ? 'journal.list.leadTeacher' : 'journal.list.leadOffice'), hideTitle: strip !== null }),
     state.data === null ? loadingBody() : body(teacher, strip));
 }
 
@@ -81,7 +81,8 @@ function groupsOf(rows) {
 }
 
 function body(teacher, strip) {
-  const rows = listRows(state.data.subjects, teacher ? 'teacher' : 'office');
+  // under the strip of a group only its own journals, and none at all when it has no subjects
+  const rows = listRows(state.data.subjects, teacher ? 'teacher' : 'office').filter((row) => strip === null || row.groupId === strip);
   if (rows.length === 0) {
     return emptyState('table', el('p', { class: 'empty__title', id: 'journals-empty' }, t('journal.list.empty')));
   }
@@ -89,7 +90,7 @@ function body(teacher, strip) {
   if (!groups.some((group) => group.value === state.groupId)) state.groupId = '';
   const shown = state.groupId === '' ? rows : rows.filter((row) => row.groupId === state.groupId);
   return el('section', { class: 'card table-card journals', 'aria-labelledby': 'journals-title' },
-    teacher || strip ? null : el('div', { class: 'toolbar journals__toolbar' },
+    teacher || strip !== null ? null : el('div', { class: 'toolbar journals__toolbar' },
       selectField({
         id: 'journals-group', label: t('field.groupId'), hideLabel: true, value: state.groupId,
         placeholder: t('journal.list.allGroups'), options: groups,

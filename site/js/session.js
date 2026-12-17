@@ -1,3 +1,4 @@
+import { forgetGroupInfo } from './groupHead.js';
 // Session and device preferences in localStorage. Every access is guarded: a blocked storage
 // (private mode, disabled cookies) must not break the page, so values are mirrored in memory.
 const KEYS = { token: 'journal.token', user: 'journal.user', lang: 'journal.lang', role: 'journal.role', theme: 'journal.theme', view: 'journal.view', device: 'journal.device' };
@@ -33,11 +34,13 @@ export function getUser() {
 }
 
 export function setSession({ token, user }) {
+  forgetGroupInfo();
   write(KEYS.token, token);
   write(KEYS.user, JSON.stringify(user));
 }
 
 export function clearSession() {
+  forgetGroupInfo();
   write(KEYS.token, null);
   write(KEYS.user, null);
 }

@@ -4,7 +4,7 @@ import { t } from '../i18n.js';
 import { el, errorKey, avatar, avatarTone, badge, emptyState, note, pageHeader, searchField, selectField, refresh } from '../ui.js';
 import { icon } from '../icons.js';
 import { activeRole, stripGroup } from '../shell.js';
-import { groupInfo, loadGroupInfo } from '../groupHead.js';
+import { groupInfo, groupInfoFailed, loadGroupInfo, retryGroupInfo, forgetGroupFailures } from '../groupHead.js';
 import { examNote } from '../ledger.js';
 
 // «Ведомости» (#/ledger): the subjects whose ledger the person opens (ledger.list). The teacher role sees its own subjects
@@ -23,6 +23,7 @@ const blank = () => ({
 let state = blank();
 
 export function leave() {
+  forgetGroupFailures();
   state = blank();
 }
 
@@ -52,18 +53,23 @@ async function load() {
   refresh();
 }
 
-function retry() {
-  state.loadErrorKey = null;
-  load();
+function retry(strip) {
+  if (strip !== null && groupInfoFailed(strip)) retryGroupInfo(strip);
+  if (state.loadErrorKey) {
+    state.loadErrorKey = null;
+    load();
+  }
   refresh();
 }
 
 function loadingBody(strip = null) {
-  if (strip !== null && !groupInfo(strip)) loadGroupInfo(strip).then(() => refresh());
-  if (!state.loadErrorKey) return el('p', { class: 'loading' }, t('common.loading'));
+  const groupCode = strip !== null ? groupInfoFailed(strip) : null;
+  if (strip !== null && !groupInfo(strip) && groupCode === null) loadGroupInfo(strip).then(() => refresh());
+  const errorKeyNow = state.loadErrorKey ?? (groupCode !== null ? errorKey(groupCode) : null);
+  if (!errorKeyNow) return el('p', { class: 'loading' }, t('common.loading'));
   const failure = emptyState('alert',
-    el('p', {}, t(state.loadErrorKey)),
-    el('button', { type: 'button', class: 'button button--secondary', onclick: retry }, t('common.retry')));
+    el('p', {}, t(errorKeyNow)),
+    el('button', { type: 'button', class: 'button button--secondary', onclick: () => retry(strip) }, t('common.retry')));
   failure.setAttribute('role', 'alert');
   return failure;
 }

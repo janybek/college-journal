@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SETUP_LINKS, setupView, officeRows, daysLeft, teacherRows, PHASE_TONES, rowDetail, stepSummary } from '../site/js/home.js';
+import { SETUP_LINKS, setupView, officeRows, daysLeft, teacherRows, PHASE_TONES, rowDetail, stepSummary, unfilledLine, ownUnfilledLine } from '../site/js/home.js';
 import { setLang } from '../site/js/i18n.js';
 import ru from '../site/js/i18n/ru.js';
 import ky from '../site/js/i18n/ky.js';
@@ -40,7 +40,7 @@ test('details of the rows', () => {
   setLang('ru');
   const rows = officeRows(data, []);
   assert.equal(rowDetail(rows[1], data), 'Анатомия — срок разработки 28.11');
-  assert.equal(rowDetail(rows[3], data), 'А Б. — 5 пар, 0 юн.');
+  assert.equal(rowDetail(rows[3], data), 'А Б. — 5 пар');
   const q = { ...data, requests: { waiting: 3, first: [{ kind: 'mark', studentName: 'Иванов Пётр Ильич' }] } };
   assert.match(rowDetail(officeRows(q, [])[0], q), /Иванов П\. И\., ещё 2$/);
   assert.equal(stepSummary({ key: 'settings', done: true, start: '2026-09-01', end: '2026-12-31', semester: 1 }), '1.09–31.12, первая половина года');
@@ -81,4 +81,14 @@ test('teacherRows: only rows with something; one task opens its subject, several
     ['syllabus', 5, '#/documents/discipline/d1', 'warning'], ['syllabus', -3, '#/documents/discipline/d2', 'danger'],
     ['syllabus', null, '#/documents/discipline/d3', 'warning']]);
   assert.deepEqual(teacherRows(null), []);
+});
+
+test('the lines about what is not filled: the words agree with the number, a zero part is not written', () => {
+  setLang('ru');
+  assert.equal(unfilledLine({ fullName: 'Иванов Иван Иванович', pairs: 0, units: 2 }), 'Иванов И. И. — 2 юн.');
+  assert.equal(unfilledLine({ fullName: 'Иванов Иван Иванович', pairs: 1, units: 1 }), 'Иванов И. И. — 1 пара, 1 юн.');
+  assert.equal(unfilledLine({ fullName: 'Иванов Иван Иванович', pairs: 5, units: 0 }), 'Иванов И. И. — 5 пар');
+  assert.equal(ownUnfilledLine(0, 2), 'юнитов: 2');
+  assert.equal(ownUnfilledLine(3, 0), 'пар без отметок: 3');
+  assert.equal(ownUnfilledLine(3, 1), 'пар без отметок: 3, юнитов: 1');
 });

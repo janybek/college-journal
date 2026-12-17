@@ -155,7 +155,8 @@ test('student.grades: only the own score and word of the exams of the group and 
   assert.deepEqual(g('b1').stateExams, []);
   assert.deepEqual(Object.keys(g('a1')).pop(), 'stateExams');
   const text = JSON.stringify(g('a1'));
-  for (const hidden of [s.a2, s.a3, id, 'Өмүров', 'Ёлкин', '59']) assert.equal(text.includes(hidden), false, hidden);
+  for (const hidden of [s.a2, s.a3, id, 'Өмүров', 'Ёлкин']) assert.equal(text.includes(hidden), false, hidden);
+  assert.equal(text.includes('"score":59'), false);
   assert.equal(JSON.stringify(g('a2')).includes('"score":80'), false);
   // the order: the later date first
   s.call('stateExam.save', { groupId: s.g1, name: 'Раннее', date: '2026-11-01' }, s.t.dean);

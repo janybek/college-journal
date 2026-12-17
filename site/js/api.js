@@ -1,5 +1,6 @@
 import { API_URL } from '../config.js';
 import { getToken, clearSession } from './session.js';
+import { forgetGroupInfo } from './groupHead.js';
 
 // One endpoint for everything: POST {action, token, data} as text/plain (no CORS preflight on Apps Script).
 export class ApiError extends Error {
@@ -43,7 +44,9 @@ export async function call(action, data = {}) {
   } catch (error) {
     throw failure();
   }
-  return settle(body);
+  const answer = settle(body);
+  if (action === 'dir.save' && data.table === 'groups') forgetGroupInfo();   // a renamed group: its name is asked again
+  return answer;
 }
 
 // The answer of the server as a value: `data` of a successful one, ApiError of any other.

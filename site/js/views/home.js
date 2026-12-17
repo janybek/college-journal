@@ -10,7 +10,7 @@ import { todayAction, clockText, cameMark } from '../lesson.js';
 import { homeCardLines } from '../work.js';
 import { topItems, firstLine, dayText } from '../announce.js';
 import { homeRepeats, homeRepeat, dayOf } from '../repeat.js';
-import { setupView, officeRows, teacherRows, dayMonth, rowDetail, unfilledLine, stepSummary, stepHint, stepAction, PHASE_TONES } from '../home.js';
+import { setupView, officeRows, teacherRows, dayMonth, rowDetail, unfilledLine, ownUnfilledLine, stepSummary, stepHint, stepAction, PHASE_TONES } from '../home.js';
 
 // The student's pairs of «today» (the server says which day that is), kept the same way.
 const today = { owner: null, date: null, pairs: null, exam: null, errorKey: null, pending: null };
@@ -275,8 +275,9 @@ function renderStaff(root, user) {
   const permissions = Array.isArray(user.permissions) ? user.permissions : [];
   const parts = menuParts(role);
   const sections = [];
-  if (permissions.includes('announce.list')) sections.push(announceBlock(user));
   const teacher = parts.includes('subjects') && permissions.includes('teacher.mySubjects');
+  const announce = permissions.includes('announce.list') ? announceBlock(user) : null;
+  if (announce && !teacher) sections.push(announce);   // the teacher's pairs stand above the announcements
   const board = parts.includes('office') && permissions.includes('home.office');
   const head = pageHeader({ id: 'home-name', title: teacher ? t('nav.today') : user.fullName, lead: board || teacher || !role ? null : t('role.' + role) });
   if (board) sections.push(officeHome(user, permissions, head.querySelector('h1')));
@@ -287,6 +288,7 @@ function renderStaff(root, user) {
   if (teacher) {
     if (permissions.includes('schedule.mine')) sections.push(examDayCard(user));
     sections.push(teacherHome(user, permissions, role, head.querySelector('h1')));
+    if (announce) sections.push(announce);
   }
   root.append(
     head,
@@ -352,7 +354,7 @@ function teacherDetail(row, data) {
     const shown = data.toCheck.slice(0, 2).map((x) => x.name + ' · ' + x.groupName);
     return [...shown, ...(data.toCheck.length > 2 ? [t('home.row.more', { n: data.toCheck.length - 2 })] : [])].join(', ');
   }
-  if (row.key === 'unfilled') return t('home.row.unfilledLine', { pairs: data.unfilled.pairs.length, units: data.unfilled.units.length });
+  if (row.key === 'unfilled') return ownUnfilledLine(data.unfilled.pairs.length, data.unfilled.units.length);
   return row.syllabus.disciplineName + (row.tone === 'danger' ? ' · ' + t('home.row.late') : '');
 }
 
@@ -642,7 +644,8 @@ function officeBody(user, permissions, title, retry) {
   if (!data) {
     if (office.errorKey && !office.pending) {
       return [el('div', { class: 'today__failed', role: 'alert' }, el('p', {}, t('home.unavailable')),
-        el('button', { type: 'button', class: 'button button--secondary', onclick: retry }, t('common.retry')))];
+        el('button', { type: 'button', class: 'button button--secondary', onclick: retry }, t('common.retry'))),
+      ...menuTiles(permissions, activeRole(user))];
     }
     return [el('p', { class: 'loading' }, t('common.loading'))];
   }
