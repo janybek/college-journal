@@ -147,8 +147,9 @@ export function addAttempt(store, platform, data, user) {
   store.insertMany('changeLog', [logRow(at, user, subject, student.id, 'try' + next.no, '', examText(inserted[0]), '')]);
   const after = { ...rows, examAttempts: [...rows.examAttempts, ...inserted] };
   // the saved final result of the student gets the retake in the same request
-  refreshFinal(store, platform, { ...after, finalResults: store.list('finalResults') }, { subject, planSemester, studentId: student.id, changes: [], at });
-  return { ledger: ledgerView(after, platform, subject.id, user) };
+  const updated = refreshFinal(store, platform, after, { subject, planSemester, studentId: student.id, changes: [], at });
+  const shown = updated ? { ...after, finalResults: after.finalResults.map((r) => (r.id === updated.id ? updated : r)) } : after;
+  return { ledger: ledgerView(shown, platform, subject.id, user) };
 }
 
 // For the request of the exam (task 14): the live row of the attempt gets the new result. -> { before, saved (the row written) }

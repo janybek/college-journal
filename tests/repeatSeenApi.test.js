@@ -106,9 +106,13 @@ test('the ledger marks the repeat, the student has no next try and the final try
 
 test('on_repeat comes before the refusal of an exhausted student', () => {
   const s = setup();
-  s.failed();
+  s.allUnits();
+  s.examHead();
+  s.examRow(s.ids.a1, { score: 35 });
+  s.examRow(s.ids.a2, { score: 20 });
   s.examRow(s.ids.a2, { no: 2, score: 20, date: '2026-12-16' });
   s.examRow(s.ids.a2, { no: 3, score: 20, date: '2026-12-17' });
+  s.closeFinal();
   s.at('2026-12-22');
   const ask = () => s.call('ledger.addAttempt', { subjectId: s.sb1, studentId: s.ids.a2, date: '2026-12-22', outcome: 'score', score: 25, commission: 'комиссия' }, s.t.dean);
   assert.deepEqual(ask().error.fields, [{ field: 'studentId', code: 'not_allowed' }]);

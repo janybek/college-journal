@@ -277,3 +277,143 @@ test('a request of the work of another half of the year is refused at the filing
   assert.equal(made.error.code, 'past_half');
   assert.deepEqual(s.snapshot(), before);
 });
+
+// ---- Task 4: a closed final sheet shows the saved numbers everywhere
+const person = (s, id, token) => s.call('dir.person', { table: 'students', id }, token).data;
+const seen = (s, strip = []) => {
+  const drop = (v) => {
+    if (Array.isArray(v)) return v.map(drop);
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).filter(([k]) => !strip.includes(k)).map(([k, x]) => [k, drop(x)]));
+    return v;
+  };
+  return JSON.parse(JSON.stringify(drop({
+    ledger: s.call('ledger.get', { subjectId: s.sb1 }, s.t.dean).data.ledger,
+    progress: s.call('dir.progress', { table: 'groups', id: s.g1 }, s.t.dean).data,
+    person: person(s, s.a1, s.t.dean),
+    grades: s.call('student.grades', {}, s.t.a1).data,
+  })));
+};
+const sbLedger = (s) => s.call('ledger.get', { subjectId: s.sb1 }, s.t.dean).data.ledger;
+
+test('the numbers of a closed sheet stay when the thresholds, the syllabus, the teacher, the names or the marks change', () => {
+  const change = {
+    thresholds: (s) => { for (const [k, v] of [['scheme.fair', '90'], ['split.admission', '60']]) s.store.insert('settings', { key: k, value: v }); },
+    syllabus: (s) => s.store.insert('topics', { syllabusId: s.syllabusId, order: 9, unit: 3, lessonKind: 'lecture', name: 'Новая тема', hours: 2 }),
+    teacher: (s) => s.store.update('subjects', s.sb1, { teacherId: s.ids.teacher2 }),
+    names: (s) => { s.store.update('groups', s.g1, { name: '09-9', course: 3 }); },
+    mark: (s) => s.store.update('attendance', s.store.list('attendance').find((r) => r.studentId === s.a2 && r.pairId === s.p0901).id, { status: 'present' }),
+  };
+  for (const [name, act] of Object.entries(change)) {
+    const s = closed();
+    // the keys of the thresholds are the real ones
+    if (name === 'thresholds') {
+      s.store.insert('settings', { key: SCHEME_KEYS.fair, value: '90' });
+      s.store.insert('settings', { key: SCHEME_KEYS.good, value: '95' });
+    }
+    const strip = name === 'mark' ? ['attendance', 'pairs', 'outside', 'attended', 'absent', 'percent', 'marked'] : name === 'teacher' ? ['teacherName'] : [];
+    const before = seen(s, strip);
+    if (name !== 'thresholds') act(s);
+    const after = seen(s, strip);
+    if (name === 'names') {
+      // the words of the day stay: the sheet and the card keep the old group and course
+      assert.deepEqual(after.ledger.subject, before.ledger.subject);
+      after.progress = before.progress; after.person = before.person; after.grades = before.grades;
+    }
+    assert.deepEqual(after.ledger, before.ledger, name);
+    assert.deepEqual(after.grades.subjects, before.grades.subjects, name);
+    if (name !== 'names') { assert.deepEqual(after.progress.subjects, before.progress.subjects, name); assert.deepEqual(after.person.subjects, before.person.subjects, name); }
+  }
+});
+
+test('a student moved to another group keeps his place in the ledger and the progress of the old group; the fixed name is the new one', () => {
+  const s = closed();
+  const before = seen(s);
+  s.store.update('students', s.a1, { groupId: s.g2, fullName: 'Асанов Айдар Исправленный' });
+  const after = seen(s);
+  assert.equal(after.ledger.students.find((x) => x.id === s.a1).fullName, 'Асанов Айдар Исправленный');
+  after.ledger.students.find((x) => x.id === s.a1).fullName = before.ledger.students.find((x) => x.id === s.a1).fullName;
+  assert.deepEqual(after.ledger, before.ledger);
+  assert.deepEqual(after.progress.subjects, before.progress.subjects);
+});
+
+test('ТК counted from the marks is not "manual" after the closing, in the journal and in the cabinet', () => {
+  const s = closed();
+  s.store.update('attendance', s.store.list('attendance').find((r) => r.studentId === s.a1 && r.pairId === s.p0908).id, { status: 'absent', activity: null });
+  const journal = s.call('journal.get', { subjectId: s.sb1 }, s.t.dean).data.journal;
+  assert.equal(journal.results[s.a1].units.find((u) => u.unit === 1).manual, null);
+  const unit1 = s.call('student.grades', {}, s.t.a1).data.subjects.find((x) => x.subjectId === s.sb1).units.find((u) => u.unit === 1);
+  assert.equal(unit1.manual, false);
+  assert.equal(unit1.current, unitsOf(rowOf(s, 'a1')).find((u) => u.unit === 1).current);
+});
+
+test('a newcomer of a closed sheet is in the journal only; the cabinet shows not_in_final; no retake and no request for him', () => {
+  const s = closed();
+  s.store.update('students', s.b1, { groupId: s.g1 });
+  assert.equal(sbLedger(s).students.some((x) => x.id === s.b1), false);
+  const journal = s.call('journal.get', { subjectId: s.sb1 }, s.t.dean).data.journal;
+  assert.equal(journal.students.find((x) => x.id === s.b1).newcomer, true);
+  assert.equal(journal.students.find((x) => x.id === s.a1).newcomer, undefined);
+  const mine = s.call('student.grades', {}, s.t.b1).data.subjects.find((x) => x.subjectId === s.sb1);
+  assert.deepEqual(mine.final, { status: 'not_in_final', exam: null, total: null, word: null, tries: 0, canRetake: false, attempts: [] });
+  const progress = s.call('dir.progress', { table: 'groups', id: s.g1 }, s.t.dean).data;
+  assert.ok(progress);
+  s.at('2027-01-12');
+  assert.equal(s.call('ledger.addAttempt', { subjectId: s.sb1, studentId: s.b1, date: '2027-01-12', outcome: 'score', score: 30, commission: '' }, s.t.teacher1).error.code, 'invalid');
+  const made = maker(s, { subjectId: s.sb1, kind: 'control', unit: 1, studentId: s.b1, before: '', after: '20', reason: 'ошибка' })({});
+  assert.equal(made.error.fields[0].code, 'bad_ref');
+  // a2 moved to 02-1: the sheet of 01-1 keeps his row as it was
+  s.store.update('students', s.a2, { groupId: s.g2 });
+  assert.equal(sbLedger(s).students.find((x) => x.id === s.a2).total, 58);
+});
+
+test('reopening by the administrator counts the sheet by the present rules again; a new closing saves new ones', () => {
+  const s = closed();
+  s.store.insert('settings', { key: SCHEME_KEYS.fair, value: '70' });
+  assert.equal(sbLedger(s).students.find((x) => x.id === s.a2).word, 'fail');
+  assert.equal(s.call('ledger.reopen', { subjectId: s.sb1, unit: 0, reason: 'ошибка в ведомости' }, s.t.admin).ok, true);
+  assert.equal(s.call('ledger.get', { subjectId: s.sb1 }, s.t.dean).data.ledger.scheme.fair, 70);
+  assert.equal(s.call('ledger.closeFinal', { subjectId: s.sb1 }, s.t.teacher1).ok, true);
+  const now = s.call('ledger.get', { subjectId: s.sb1 }, s.t.dean).data.ledger;
+  assert.equal(now.scheme.fair, 70);
+  assert.equal(JSON.parse(s.store.list('closures').filter((c) => c.unit === 0 && !c.reopenedAt)[0].rules).scheme.fair, 70);
+  assert.equal(now.final.closed, true);
+});
+
+test('a student does not see rows of the others in any answer', () => {
+  const s = closed();
+  const text = JSON.stringify(s.call('student.grades', {}, s.t.a1).data);
+  assert.equal(text.includes(s.a2), false);
+  assert.equal(text.includes('Өмүров'), false);
+  assert.equal(text.includes('"58"'), false);
+  const b = s.call('student.grades', {}, s.t.a2).data.subjects.find((x) => x.subjectId === s.sb1);
+  assert.deepEqual([b.final.total, b.final.word, b.rules.exam], [58, 'fail', 40]);
+});
+
+test('a request of a half that passed is stale: no decision, no withdraw, not counted; a new one is filed over the limit', () => {
+  const s = setup();
+  s.allUnits();
+  s.at('2026-12-21');
+  const id = s.request({ status: 'dean' });
+  const old = s.store.get('requests', id);
+  assert.equal(s.switchSemester().ok, true);
+  const queue = s.call('request.queue', {}, s.t.dean).data;
+  assert.equal(queue.waiting, 0);
+  const view = queue.requests.find((r) => r.id === id);
+  assert.deepEqual([view.status, view.can.decide, view.can.withdraw], ['stale', false, false]);
+  assert.equal(s.call('request.decide', { requestId: id, step: 'dean', verdict: 'approve' }, s.t.dean).error.code, 'past_half');
+  assert.equal(s.call('request.withdraw', { requestId: id }, s.t.teacher1).error.code, 'past_half');
+  assert.equal(s.call('request.mine', {}, s.t.teacher1).data.requests.every((r) => r.status !== 'dean'), true);
+  assert.deepEqual(s.store.get('requests', id), old);
+  assert.equal(s.call('home.office', {}, s.t.dean).data.requests.waiting, 0);
+});
+
+test('open requests of a half that passed do not fill the limit of the author', () => {
+  const s = toClose();
+  s.at('2026-12-16');
+  s.call('ledger.closeFinal', { subjectId: s.sb1 }, s.t.teacher1);
+  s.at('2026-12-21');
+  for (let i = 0; i < 50; i += 1) s.request({ status: 'dean', planSemester: 2, unit: 1, studentId: s.ids.a3, kind: 'current', before: '', after: String(i % 30) });
+  const made = maker(s, { subjectId: s.sb1, kind: 'control', unit: 1, studentId: s.a2, before: '25', after: '31', reason: 'ошибка' })({});
+  assert.equal(made.ok, true, JSON.stringify(made));
+  assert.equal(s.call('request.queue', {}, s.t.dean).data.waiting, 1);
+});

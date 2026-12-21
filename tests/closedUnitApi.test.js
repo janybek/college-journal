@@ -278,12 +278,17 @@ test('student.grades: a retake, an absence and an incomplete sitting; the commis
   }
   assert.ok(third);
 
-  s.store.list('examAttempts').forEach((r) => s.store.remove('examAttempts', r.id));
-  s.examRow(s.a2, { outcome: 'absent', score: null });
-  assert.deepEqual(final('a2'), { status: 'absent', exam: null, total: null, word: null, tries: 1, canRetake: true, attempts: [{ no: 1, date: '2026-12-15', outcome: 'absent', score: null }] });
-  s.store.list('examAttempts').forEach((r) => s.store.remove('examAttempts', r.id));
-  s.examRow(s.a2, { outcome: 'incomplete', score: null });
-  const incomplete = final('a2');
+  // a sheet closed with another sitting of a2: the saved row holds it
+  const closedWith = (row) => {
+    const t = setup();
+    t.allUnits();
+    t.examHead();
+    t.examRow(t.a2, row);
+    t.closeFinal();
+    return t.call('student.grades', {}, t.t.a2).data.subjects[0].final;
+  };
+  assert.deepEqual(closedWith({ outcome: 'absent', score: null }), { status: 'absent', exam: null, total: null, word: null, tries: 1, canRetake: true, attempts: [{ no: 1, date: '2026-12-15', outcome: 'absent', score: null }] });
+  const incomplete = closedWith({ outcome: 'incomplete', score: null });
   assert.deepEqual([incomplete.status, incomplete.tries, incomplete.exam, incomplete.total], ['incomplete', 0, null, null]);
 });
 

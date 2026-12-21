@@ -14,10 +14,12 @@ import { LESSON_CLEAR, startProblem } from '../core/lesson.js';
 import { currentAttempt, selfByWork } from '../core/work.js';
 import { checkMark, checkReason, checkResultValue, markChanges, markMode, markState, normalizeMark } from '../core/journal.js';
 import { closedUnitsOf } from '../core/ledger.js';
+import { readFinal } from '../core/finals.js';
 import { relayout } from './scheduleData.js';
+import { savedFinal } from './savedFinals.js';
 import { settleLessons } from './lessonSettle.js';
 
-export const JOURNAL_TABLES = ['subjects', 'groups', 'staff', 'students', 'pairs', 'topics', 'syllabi', 'syllabusLines', 'units', 'settings', 'attendance', 'unitResults', 'assignments', 'submissions', 'closures'];
+export const JOURNAL_TABLES = ['subjects', 'groups', 'staff', 'students', 'pairs', 'topics', 'syllabi', 'syllabusLines', 'units', 'settings', 'attendance', 'unitResults', 'assignments', 'submissions', 'closures', 'finalResults'];
 
 // Every table of the journal, each read once. `settings` stays the rows of the sheet.
 export function readJournalRows(store) {
@@ -125,14 +127,24 @@ export function lastOf(list, stamp) {
   return best;
 }
 
+// The numbers of a live result replaced by the saved ones (readFinal); the attendance and the points of the pairs stay the live ones.
+function overlaySaved(live, saved, byWork) {
+  const units = live.units.map((l) => {
+    const u = saved.units.find((x) => x.unit === l.unit);
+    if (!u) return l;
+    const item = { ...l, manual: u.manual, current: u.current, self: u.self, control: u.control, total: u.total, word: u.word, currentLow: u.currentLow, controlLow: u.controlLow };
+    if (byWork.has(l.unit)) item.selfWork = { ...(l.selfWork || { earned: 0, max: 0 }), value: u.self, pending: 0 };
+    return item;
+  });
+  return { ...live, units, preliminary: saved.preliminary, semester: saved.semester, complete: saved.complete, admitted: saved.admitted };
+}
+
 // rules: the rules of the closing day ({ scheme, split } of core/finals.js) replace the scheme and the split of the settings; the dates and editDays stay.
 export function journalView(rows, platform, subjectId, user, { rules = null } = {}) {
   const subject = typeof subjectId === 'string' ? rows.subjects.find((s) => s.id === subjectId) : undefined;
   if (!subject) throw new AppError('not_found');
   const viewer = viewerOf(user);
   const settings = readSettings(rows.settings);
-  const scheme = rules ? { ...readScheme(rows.settings), ...rules.scheme } : readScheme(rows.settings);
-  const split = rules ? { ...readSplit(rows.settings), ...rules.split } : readSplit(rows.settings);
   const owner = viewer.teacher && subject.teacherId === viewer.id;
   const all = rows.pairs.filter((p) => p.subjectId === subject.id && inSemester(p.date, settings));
   const whole = viewer.manager || viewer.reader || owner;
@@ -144,6 +156,11 @@ export function journalView(rows, platform, subjectId, user, { rules = null } = 
   const now = { date: localDate(nowMs), time: localTime(nowMs) };
   const syllabus = syllabusFor(subject, rows.syllabi, settings.semester, rows.syllabusLines);
   const { planSemester, closed } = closedOfSubject(rows, subject, settings, all);
+  // a closed final sheet with saved rows shows its own numbers and the rules of its day; the rules of a clean count are the caller's
+  const saved = rules || !closed.final ? null : savedFinal(rows, subject.id, planSemester);
+  const day = rules || (saved ? saved.rules : null);
+  const scheme = day ? { ...readScheme(rows.settings), ...day.scheme } : readScheme(rows.settings);
+  const split = day ? { ...readSplit(rows.settings), ...day.split } : readSplit(rows.settings);
 
   // lessons of the pairs
   const topics = new Map(rows.topics.map((t) => [t.id, t]));
@@ -215,14 +232,28 @@ export function journalView(rows, platform, subjectId, user, { rules = null } = 
   const byName = (a, b) => compareNames(a.fullName, b.fullName) || cmp(a.id, b.id);
   const listed = rows.students.filter((s) => s.groupId === subject.groupId && s.active === true).sort(byName);
   const listedIds = new Set(listed.map((s) => s.id));
-  const known = new Set([...rawMarks.keys(), ...unitRows.keys()]);
-  const left = rows.students.filter((s) => !listedIds.has(s.id) && known.has(s.id)).sort(byName);
-  const students = [...listed.map((s) => ({ id: s.id, fullName: s.fullName, left: false })), ...left.map((s) => ({ id: s.id, fullName: s.fullName, left: true }))];
-
+  const known = new Set([...rawMarks.keys(), ...unitRows.keys(), ...(saved ? saved.byStudent.keys() : [])]);
+  const others = rows.students.filter((s) => !listedIds.has(s.id) && known.has(s.id));
+  let students;
+  if (saved) {
+    // a student with a row stays on the sheet as the closing day left him (moving to another group changes nothing); an active student without a row is a newcomer
+    const entry = (s) => {
+      const row = saved.byStudent.get(s.id);
+      return row ? { id: s.id, fullName: s.fullName, left: row.left === true } : listedIds.has(s.id) ? { id: s.id, fullName: s.fullName, left: false, newcomer: true } : { id: s.id, fullName: s.fullName, left: true };
+    };
+    const all = [...listed, ...others].map(entry);
+    students = [...all.filter((s) => !s.left).sort(byName), ...all.filter((s) => s.left).sort(byName)];
+  } else {
+    students = [...listed.map((s) => ({ id: s.id, fullName: s.fullName, left: false })), ...others.sort(byName).map((s) => ({ id: s.id, fullName: s.fullName, left: true }))];
+  }
   // units: of the syllabus in force and of the held pairs
   const unitNumbers = new Set();
   const titles = new Map();
-  if (!partial) {
+  if (saved && !partial) {
+    // the units of the sheet are the ones of the rows: a unit the syllabus got later is not in it
+    for (const row of saved.byStudent.values()) for (const u of readFinal(row, saved.rules).units) unitNumbers.add(u.unit);
+    if (syllabus) for (const u of rows.units) if (u.syllabusId === syllabus.id) titles.set(u.unit, u.title || '');
+  } else if (!partial) {
     if (syllabus) {
       for (const t of rows.topics) if (t.syllabusId === syllabus.id && Number.isInteger(t.unit)) unitNumbers.add(t.unit);
       for (const u of rows.units) if (u.syllabusId === syllabus.id) titles.set(u.unit, u.title || '');
@@ -238,7 +269,9 @@ export function journalView(rows, platform, subjectId, user, { rules = null } = 
     const forCount = all.map((p) => ({ id: p.id, status: p.status, lessonType: p.lessonType, unit: unitOf(p), first: p.id === first }));
     for (const s of students) {
       const selfWork = selfWorkOf(rows, subject, planSemester, s.id, nowMs, scheme.self);
-      results[s.id] = studentResults({ pairs: forCount, marks: rawMarks.get(s.id) || new Map(), unitRows: unitRows.get(s.id) || new Map(), units: unitList, scheme, split, selfWork });
+      const live = studentResults({ pairs: forCount, marks: rawMarks.get(s.id) || new Map(), unitRows: unitRows.get(s.id) || new Map(), units: unitList, scheme, split, selfWork });
+      const row = saved ? saved.byStudent.get(s.id) : undefined;
+      results[s.id] = row ? overlaySaved(live, readFinal(row, saved.rules), byWork) : live;
     }
   }
 

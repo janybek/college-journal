@@ -8,6 +8,8 @@ import { syllabusFor } from '../core/syllabus.js';
 import { compareNames } from '../core/names.js';
 import { firstPairId, pairPoints, studentResults } from '../core/grades.js';
 import { liveAttempts, subjectResult } from '../core/exam.js';
+import { readFinal } from '../core/finals.js';
+import { savedFinal } from './savedFinals.js';
 import { closedOfSubject, selfWorkOf } from './journalData.js';
 import { studentStateExams } from './stateExamData.js';
 import { attemptsOfCard, repeatMark, shownCard, studentRepeats } from './repeatData.js';
@@ -34,6 +36,28 @@ function finalOf(rows, subjectId, planSemester, me, result, scheme, onRepeat) {
     attempts: live.map((a) => ({ no: a.no, date: a.date, outcome: a.outcome, score: a.score })),
   };
 }
+
+// The numbers of the live result replaced by the saved ones; the attendance and the points of the pairs stay.
+function keepNumbers(live, kept, selfWork) {
+  const units = live.units.map((l) => {
+    const u = kept.units.find((x) => x.unit === l.unit);
+    if (!u) return l;
+    const item = { ...l, manual: u.manual, current: u.current, self: u.self, control: u.control, total: u.total, word: u.word, currentLow: u.currentLow, controlLow: u.controlLow };
+    if (selfWork.has(l.unit)) item.selfWork = { ...(l.selfWork || { earned: 0, max: 0 }), value: u.self, pending: 0 };
+    return item;
+  });
+  return { ...live, units, preliminary: kept.preliminary, semester: kept.semester, complete: kept.complete, admitted: kept.admitted };
+}
+
+const keptFinal = (kept, onRepeat) => ({
+  status: kept.status, exam: kept.exam, total: kept.total, word: kept.word, tries: kept.tries, canRetake: kept.next !== null && !onRepeat,
+  attempts: kept.attempts.map((a) => ({ no: a.no, date: a.date, outcome: a.outcome, score: a.score })),
+});
+
+const rulesOut = ({ scheme, split }) => ({
+  current: scheme.current, self: scheme.self, control: scheme.control, minimum: scheme.minimum, fair: scheme.fair, good: scheme.good, excellent: scheme.excellent,
+  semester: split.semester, exam: split.exam, admission: split.admission,
+});
 
 export function studentGrades(rows, platform, user) {
   const me = user.id;
@@ -75,6 +99,12 @@ export function studentGrades(rows, platform, user) {
       const first = firstPairId(all);
       const syllabus = syllabusFor(subject, rows.syllabi, settings.semester, rows.syllabusLines);
       const { planSemester, closed } = closedOfSubject(rows, subject, settings, all);
+      // a closed final sheet with saved rows: the own row gives the numbers, the rules of its day the words
+      const saved = closed.final ? savedFinal(rows, subject.id, planSemester) : null;
+      const mineRow = saved ? saved.byStudent.get(me) : undefined;
+      const kept = mineRow ? readFinal(mineRow, saved.rules) : null;
+      const dayScheme = saved ? { ...scheme, ...saved.rules.scheme } : scheme;
+      const daySplit = saved ? { ...split, ...saved.rules.split } : split;
       const unitOf = (p) => { const t = topics.get(p.topicId); return t && Number.isInteger(t.unit) ? t.unit : null; };
 
       const unitNumbers = new Set();
@@ -85,6 +115,7 @@ export function studentGrades(rows, platform, user) {
       }
       for (const p of all) if (held(p) && unitOf(p) !== null) unitNumbers.add(unitOf(p));
       for (const u of closed.units) unitNumbers.add(u);       // a closed unit stays on the sheet even when no syllabus is in force
+      if (kept) { unitNumbers.clear(); for (const u of kept.units) unitNumbers.add(u.unit); }
       const unitList = [...unitNumbers].sort((a, b) => a - b);
 
       const unitRows = new Map();
@@ -96,7 +127,8 @@ export function studentGrades(rows, platform, user) {
 
       const forCount = all.map((p) => ({ id: p.id, status: p.status, lessonType: p.lessonType, unit: unitOf(p), first: p.id === first, date: p.date, slot: p.slot, topicId: p.topicId }));
       const selfWork = selfWorkOf(rows, subject, planSemester, me, platform.now(), scheme.self);
-      const result = studentResults({ pairs: forCount, marks: markOf, unitRows, units: unitList, scheme, split, selfWork });
+      const counted = studentResults({ pairs: forCount, marks: markOf, unitRows, units: unitList, scheme: dayScheme, split: daySplit, selfWork });
+      const result = kept ? keepNumbers(counted, kept, selfWork) : counted;
       const pairs = forCount.filter((p) => held(p) && markOf.has(p.id))
         .sort((a, b) => cmp(a.date, b.date) || a.slot - b.slot || cmp(a.id, b.id))
         .map((p) => {
@@ -111,6 +143,12 @@ export function studentGrades(rows, platform, user) {
         });
       const teacher = rows.staff.find((x) => x.id === subject.teacherId);
       const card = shownCard(myCards, me, subject.id, planSemester);
+      const finalShown = () => {
+        if (!closed.final) return null;
+        if (kept) return keptFinal(kept, card !== null);
+        if (saved) return { status: 'not_in_final', exam: null, total: null, word: null, tries: 0, canRetake: false, attempts: [] };
+        return finalOf(rows, subject.id, planSemester, me, result, scheme, card !== null);
+      };
       return {
         subjectId: subject.id, name: subject.name, teacherName: teacher ? teacher.fullName : '', hasSyllabus: syllabus !== null,
         units: result.units.map((u) => ({
@@ -120,7 +158,8 @@ export function studentGrades(rows, platform, user) {
           ...(closed.units.includes(u.unit) ? { closed: true } : {}),
         })),
         outside: result.outside, preliminary: result.preliminary, semester: result.semester, complete: result.complete, admitted: result.admitted, attendance: result.attendance, pairs,
-        final: closed.final ? finalOf(rows, subject.id, planSemester, me, result, scheme, card !== null) : null,
+        final: finalShown(),
+        ...(saved ? { rules: rulesOut(saved.rules) } : {}),
         ...(card ? { repeat: repeatMark(card, attemptsOfCard({ repeatAttempts: rows.repeatAttempts || [] }, card), scheme, split) } : {}),
       };
     });
