@@ -247,3 +247,10 @@ test('home rights', () => {
   assert.deepEqual(['admin', 'dean', 'prorector', 'teacher', 'student'].map((r) => can([r], 'home.office')), [true, true, true, false, false]);
   assert.deepEqual(['admin', 'dean', 'prorector', 'teacher', 'student'].map((r) => can([r], 'home.teacher')), [false, false, false, true, false]);
 });
+
+test('settings.restoreHalf: only admin and dean', () => {
+  assert.equal(can(['admin'], 'settings.restoreHalf'), true);
+  assert.equal(can(['dean'], 'settings.restoreHalf'), true);
+  assert.equal(can(['prorector'], 'settings.restoreHalf'), false);
+  assert.equal(can(['teacher'], 'settings.restoreHalf'), false);
+});

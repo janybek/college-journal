@@ -150,3 +150,25 @@ export function extraToRows(value) {
 export function inExam(date, extra) {
   return !!extra && extra.examStart !== '' && date >= extra.examStart && date <= extra.examEnd;
 }
+
+// The half of the year before the last switch: one JSON row, only to go one step back.
+export function readPrevHalf(rows) {
+  const row = (Array.isArray(rows) ? rows : []).find((r) => r && r.key === 'prevHalf');
+  if (!row || typeof row.value !== 'string' || row.value === '') return null;
+  let v;
+  try { v = JSON.parse(row.value); } catch { return null; }
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  if (!Number.isInteger(v.year) || (v.semester !== 1 && v.semester !== 2)) return null;
+  if (!isDate(v.semesterStart) || !isDate(v.semesterEnd)) return null;
+  if (!Array.isArray(v.holidays) || !v.holidays.every((x) => isDate(x))) return null;
+  const week = (x) => x === '' || isDate(x);
+  if (!week(v.examStart) || !week(v.examEnd)) return null;
+  return {
+    year: v.year, semester: v.semester, semesterStart: v.semesterStart, semesterEnd: v.semesterEnd,
+    holidays: [...v.holidays], examStart: v.examStart, examEnd: v.examEnd,
+  };
+}
+
+export function prevHalfRow(value) {
+  return { key: 'prevHalf', value: value ? JSON.stringify(value) : '' };
+}

@@ -63,6 +63,7 @@ export const SCHEMA = {
     columns: [
       col('id', 'id'), col('name', 'название'), col('teacherId', 'преподаватель'),
       col('groupId', 'группа'), col('scheme', 'схема оценивания'), col('disciplineId', 'дисциплина'),
+      col('year', 'учебный год', 'int'),
     ],
   },
   rooms: {
@@ -212,7 +213,8 @@ export const SCHEMA = {
   closures: {
     sheet: 'Закрытые юниты', prefix: 'cu',
     columns: [col('id', 'id'), col('subjectId', 'предмет'), col('planSemester', 'семестр по плану', 'int'), col('unit', 'юнит', 'int'),
-      col('closedBy', 'кто закрыл'), col('closedAt', 'когда закрыт'), col('reopenedBy', 'кто открыл'), col('reopenedAt', 'когда открыт')],
+      col('closedBy', 'кто закрыл'), col('closedAt', 'когда закрыт'), col('reopenedBy', 'кто открыл'), col('reopenedAt', 'когда открыт'),
+      col('rules', 'правила дня закрытия')],
   },
   requests: {
     sheet: 'Заявки', prefix: 'rq',
@@ -256,7 +258,9 @@ export const SCHEMA = {
       col('prevTotal', 'прежний итог', 'int'), col('prevWord', 'прежняя оценка'), col('prevAttempts', 'прежние попытки'), col('prevRepeatId', 'снимок из повтора'),
       col('works', 'работы повтора', 'int'), col('worksNote', 'что сделано'), col('status', 'состояние'),
       col('createdBy', 'кто записал'), col('createdAt', 'когда записан'), col('updatedBy', 'кто изменил'), col('updatedAt', 'когда изменено'),
-      col('closedBy', 'кто закрыл'), col('closedAt', 'когда закрыт')],
+      col('closedBy', 'кто закрыл'), col('closedAt', 'когда закрыт'),
+      col('finalSemester', 'итог: семестр', 'int'), col('finalStatus', 'итог: результат'), col('finalExam', 'итог: экзамен', 'int'),
+      col('finalTotal', 'итог: сумма', 'int'), col('finalWord', 'итог: оценка'), col('finalAt', 'итог: когда записан')],
   },
   repeatAttempts: {
     sheet: 'Попытки экзамена повтора', prefix: 'rx',
@@ -268,6 +272,15 @@ export const SCHEMA = {
     columns: [col('id', 'id'), col('disciplineId', 'дисциплина'), col('kind', 'вид'), col('semester', 'половина года', 'int'), col('teacherId', 'преподаватель'),
       col('responsibleId', 'ответственный'), col('dueDate', 'срок разработки'), col('reviewDue', 'срок рассмотрения'),
       col('createdBy', 'кто завёл'), col('createdAt', 'когда заведён')],
+  },
+  finalResults: {
+    sheet: 'Сохранённые итоги', prefix: 'fr',
+    columns: [col('id', 'id'), col('studentId', 'студент'), col('left', 'выбыл', 'bool'), col('subjectId', 'предмет'), col('closureId', 'закрытие'),
+      col('year', 'учебный год', 'int'), col('half', 'половина года', 'int'), col('planSemester', 'семестр по плану', 'int'),
+      col('disciplineName', 'дисциплина'), col('groupName', 'группа'), col('course', 'курс', 'int'), col('teacherName', 'преподаватель'),
+      col('credits', 'кредиты', 'int'), col('totalHours', 'всего часов', 'int'), col('units', 'юниты'), col('semester', 'семестр', 'int'),
+      col('admitted', 'допуск', 'bool'), col('examDate', 'дата экзамена'), col('examiner', 'экзаменатор'), col('attempts', 'попытки'),
+      col('status', 'результат'), col('exam', 'экзамен', 'int'), col('total', 'итог', 'int'), col('word', 'оценка'), col('savedAt', 'когда записано')],
   },
 };
 

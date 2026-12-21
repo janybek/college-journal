@@ -167,3 +167,29 @@ test('isOverdue, shownCard, isMain', () => {
   assert.equal(shownCard([{ id: 'a', status: 'open', createdAt: 't' }, { id: 'b', status: 'open', createdAt: 't' }]).id, 'b');
   assert.deepEqual(['open', 'passed', 'failed', 'cancelled'].map((status) => isMain({ status })), [false, true, true, false]);
 });
+
+test('canRepeat and enrolProblem with past: a half without an exam result can be repeated', () => {
+  assert.equal(canRepeat({ status: 'none' }), false);
+  assert.equal(canRepeat({ status: 'none' }, { past: true }), true);
+  assert.equal(canRepeat({ status: 'done', word: 'good' }, { past: true }), false);
+  assert.equal(enrolProblem({ prev: { status: 'none', admitted: true }, kind: 'full', cards: [] }).code, 'not_failed');
+  assert.equal(enrolProblem({ prev: { status: 'none', admitted: true }, kind: 'full', cards: [], past: true }), null);
+});
+
+test('cardResult: a card closed with a saved result keeps it', async () => {
+  const { cardResult } = await import('../core/repeat.js');
+  const closed = {
+    ...full(50, { status: 'passed' }), closedAt: '2027-02-01 10:00', finalAt: '2027-02-01 10:00',
+    finalSemester: 50, finalStatus: 'done', finalExam: 30, finalTotal: 80, finalWord: 'good',
+  };
+  const attempts = [A(1, 'score', 30)];
+  const kept = cardResult({ card: closed, attempts, scheme: { ...S, good: 95, fair: 90 }, split: SP });
+  assert.deepEqual(
+    { semester: kept.semester, admitted: kept.admitted, status: kept.status, exam: kept.exam, total: kept.total, word: kept.word, tries: kept.tries, next: kept.next },
+    { semester: 50, admitted: true, status: 'done', exam: 30, total: 80, word: 'good', tries: 1, next: null },
+  );
+  const changed = cardResult({ card: { ...closed, finalAt: '2027-03-01 10:00' }, attempts, scheme: S, split: SP });
+  assert.deepEqual(changed, { ...repeatResult({ card: closed, attempts, scheme: S, split: SP }) });
+  const open = cardResult({ card: full(50), attempts, scheme: S, split: SP });
+  assert.deepEqual(open, repeatResult({ card: full(50), attempts, scheme: S, split: SP }));
+});

@@ -44,10 +44,14 @@ test('meanOf, attendanceTotal, figuresOf', () => {
   assert.deepEqual(figuresOf([]), { attendance: { marked: 0, attended: 0, absent: 0, percent: null }, average: null, risk: 0 });
 });
 
+test('debtOf: a half without an exam result is a debt "noExam"', () => {
+  assert.deepEqual(debtOf({ status: 'none', total: null }, []), { state: 'noExam', total: null, repeat: null });
+  assert.equal(debtOf({ status: 'none', total: null }, [{ status: 'passed' }]), null);
+});
+
 test('debtOf and workCounts', () => {
   const C = (status, createdAt, id) => ({ id, status, createdAt });
   assert.equal(debtOf({ status: 'done', word: 'good', total: 82 }, []), null);
-  assert.equal(debtOf({ status: 'none', word: null, total: null }, []), null);
   assert.deepEqual(debtOf({ status: 'done', word: 'fail', total: 58 }, []), { state: 'fail', total: 58, repeat: null });
   assert.deepEqual(debtOf({ status: 'done', word: 'fail', total: 58 }, [C('failed', '2026-12-21 10:00:00', 'rp1'), C('open', '2027-02-10 10:00:00', 'rp2')]).repeat, 'open');
   assert.equal(debtOf({ status: 'done', word: 'fail', total: 58 }, [C('cancelled', '2026-12-21 10:00:00', 'rp1')]).repeat, null);
