@@ -3,6 +3,7 @@
 // unit 1, 15.09 and 22.09 unit 2, 29.09 the control of unit 2) and a group 02-1 with the subject sb2 (Анатомия, teacher2, no syllabus).
 // 01.09 and 08.09 of sb1 and 04.09 and 11.09 of sb2 are closed and carry marks; the pair of sb1 on 15.09 is a substitution of teacher3.
 import { applyLinesUpgrade } from '../backend/linesUpgrade.js';
+import { applyYearUpgrade } from '../backend/yearUpgrade.js';
 import { createNodePlatform } from '../backend/platform/nodePlatform.js';
 import { createMemoryStore } from '../backend/store/memoryStore.js';
 import { SCHEMA } from '../core/schema.js';
@@ -171,7 +172,14 @@ export function setup({ makeStore = (schema, platform) => createMemoryStore(sche
   const examRow = (studentId, over = {}) => store.insert('examAttempts', {
     subjectId: sb1, planSemester: 1, studentId, no: 1, date: '2026-12-15', outcome: 'score', score: 35, commission: '', updatedBy: ids.teacher1, updatedAt: '2026-12-15 12:00:00', ...over,
   }).id;
-  const closeFinal = (over = {}) => closeUnit(0, { closedAt: '2026-12-16 12:00:00', ...over });
+  // the final sheet closed straight into the store, as before the saved results (no rules, no rows)
+  const closeFinalRaw = (over = {}) => closeUnit(0, { closedAt: '2026-12-16 12:00:00', ...over });
+  // the same, then the upgrade of the year writes the rules and the rows, as the start of a server would
+  const closeFinal = (over = {}) => {
+    const id = closeFinalRaw(over);
+    applyYearUpgrade(store, platform);
+    return id;
+  };
   // sb1 of the semester 1 closed with a failure: a1 semester 47 + exam 35 = 82 good, a2 38 + 20 = 58 fail, a3 not admitted
   const failed = () => {
     allUnits();
@@ -228,7 +236,7 @@ export function setup({ makeStore = (schema, platform) => createMemoryStore(sche
 
   return {
     store, spy: { lists: spied.lists, writes: spied.writes, reset: spied.reset }, platform, call, t, at, tick, running, snapshot, ids, mark, pairOf, files, task, attempt,
-    closeUnit, request, unitNumbers, allUnits, examHead, examRow, closeFinal, failed, repeatCard, repeatTry, switchSemester, pastYear,
+    closeUnit, request, unitNumbers, allUnits, examHead, examRow, closeFinal, closeFinalRaw, failed, repeatCard, repeatTry, switchSemester, pastYear,
     a1: ids.a1, a2: ids.a2, a3: ids.a3, a4: ids.a4, b1: ids.b1, g1, g2, ds1, ds2, sb1, sb2, p0901, p0908, p0915, p0922, q0904, q0911, syllabusId,
   };
 }

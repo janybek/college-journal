@@ -6,6 +6,7 @@ import { markText, pointsText } from '../core/requests.js';
 import { parseSyllabus } from '../core/syllabusFile.js';
 import { generateSchedule, relayout, todayOf } from '../backend/scheduleData.js';
 import { applyLinesUpgrade } from '../backend/linesUpgrade.js';
+import { applyYearUpgrade } from '../backend/yearUpgrade.js';
 import { assignResponsible, setReviewDue } from '../backend/syllabusLines.js';
 import { publishSyllabusDoc, uploadSyllabus } from '../backend/syllabusUpload.js';
 import { draftForm, saveSection, startDraft } from '../backend/syllabusDraft.js';
@@ -317,6 +318,7 @@ function fill(store, platform, { passwordHash, names, studentsMustChange, admin,
   seedExam(store, platform);
   if (repeats) seedRepeat(store, platform);
   if (progress) seedProgress(store, platform);
+  applyYearUpgrade(store, platform);
 }
 
 // A small real PDF (one page, the text «Syllabus sample»), with a proper cross-reference table.
@@ -802,6 +804,7 @@ export function seedRepeat(store, platform) {
   store.insertMany('closures', [{
     subjectId: subject.id, planSemester, unit: 0, closedBy: teacher.id, closedAt: `${addDays(today, -3)} 15:00:00`, reopenedBy: '', reopenedAt: '',
   }]);
+  applyYearUpgrade(store, platform);
 
   // the cards: each is written by a clock of the day of its order (after the closing of the final sheet and the sit before it)
   const card = (student, kind, ago, deadline, teacherId = teacherRow.id) => {
@@ -869,6 +872,7 @@ export function seedProgress(store, platform) {
   store.insertMany('examAttempts', [['S3001', 5], ['S3003', 30]].map(([cardNo, score]) => ({
     subjectId: subject.id, planSemester: 2, studentId: student(cardNo).id, no: 1, date: ago(62), outcome: 'score', score, commission: '', ...stamp(62, '12:00:00'),
   })));
+  applyYearUpgrade(store, platform);
 
   enrol(store, platform, {
     subjectId: subject.id, planSemester: 2, studentId: student('S3001').id, kind: 'full', orderNo: '14-с', orderDate: today, deadline: addDays(today, 30), teacherId: teacher3.id,

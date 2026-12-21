@@ -6,6 +6,7 @@ import { SCHEMA } from '../core/schema.js';
 import { createFileStore } from '../backend/store/fileStore.js';
 import { applySchemeUpgrade } from '../backend/schemeUpgrade.js';
 import { applyLinesUpgrade } from '../backend/linesUpgrade.js';
+import { applyYearUpgrade } from '../backend/yearUpgrade.js';
 import { createNodePlatform } from '../backend/platform/nodePlatform.js';
 import { handleRequest } from '../backend/api.js';
 import { createLoginGuard } from '../core/loginGuard.js';
@@ -121,6 +122,8 @@ export async function startDevServer({ port = 5273, dataFile = DATA_FILES.demo, 
   applySchemeUpgrade(store);
   const lines = applyLinesUpgrade(store, platform);
   if (lines.lines > 0) console.log(`discipline syllabi made: ${lines.lines}, waiting for a choice: ${lines.waiting}, pairs laid: ${lines.relaid}${lines.skipped > 0 ? `, rows without a syllabus: ${lines.skipped}` : ''}; copy: ${path.basename(dataPath)}.before-discipline-syllabus.bak`);
+  const year = applyYearUpgrade(store, platform);
+  if (year.finals > 0 || year.subjects > 0) console.log(`academic year: subjects marked ${year.subjects}, final results saved ${year.finals}, refreshed ${year.refreshed}`);
   // the box of the files lies beside the data file: files for the fictional stand, real-files for the real one
   const filesDir = path.join(path.dirname(dataPath), mode === 'empty' ? EMPTY_FILES_DIR : seederFor(dataPath, mode) === seedAdmin ? 'real-files' : FILES_DIR);
   const files = createDiskFiles(filesDir);

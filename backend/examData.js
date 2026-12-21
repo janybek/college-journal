@@ -7,6 +7,7 @@ import { checkReason } from '../core/journal.js';
 import { EXAM, checkAttempt, checkHead, checkResult, examText } from '../core/exam.js';
 import { lastOf, viewerOf } from './journalData.js';
 import { examRowsOf, findSubject, isOwner, ledgerView, readLedgerRows } from './ledgerData.js';
+import { refreshFinal } from './finalData.js';
 
 const invalid = (fields) => new AppError('invalid', { fields });
 
@@ -144,13 +145,16 @@ export function addAttempt(store, platform, data, user) {
     subjectId: subject.id, planSemester, studentId: student.id, no: next.no, date, outcome, score: outcome === 'score' ? score : null, commission, updatedBy: user.id, updatedAt: at,
   }]);
   store.insertMany('changeLog', [logRow(at, user, subject, student.id, 'try' + next.no, '', examText(inserted[0]), '')]);
-  return { ledger: ledgerView({ ...rows, examAttempts: [...rows.examAttempts, ...inserted] }, platform, subject.id, user) };
+  const after = { ...rows, examAttempts: [...rows.examAttempts, ...inserted] };
+  // the saved final result of the student gets the retake in the same request
+  refreshFinal(store, platform, { ...after, finalResults: store.list('finalResults') }, { subject, planSemester, studentId: student.id, changes: [], at });
+  return { ledger: ledgerView(after, platform, subject.id, user) };
 }
 
-// For the request of the exam (task 14): the live row of the attempt gets the new result. -> { before }
+// For the request of the exam (task 14): the live row of the attempt gets the new result. -> { before, saved (the row written) }
 export function writeExamResult(store, { attempt, result, actorId, at }) {
   const before = examText(attempt);
   const patch = { outcome: result.outcome, score: result.outcome === 'score' ? result.score : null, updatedBy: actorId, updatedAt: at };
-  store.updateMany('examAttempts', [{ id: attempt.id, patch }]);
-  return { before };
+  const [saved] = store.updateMany('examAttempts', [{ id: attempt.id, patch }]);
+  return { before, saved };
 }

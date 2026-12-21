@@ -10,6 +10,7 @@ import { currentAttempt } from '../core/work.js';
 import { journalView, lastOf, pairUnitClosed, viewerOf, writeMarks, writeUnitResult } from './journalData.js';
 import { LEDGER_TABLES, examRowsOf, readLedgerRows } from './ledgerData.js';
 import { writeExamResult } from './examData.js';
+import { refreshFinal, requestChanges } from './finalData.js';
 import { applyPoints } from './workGrade.js';
 import { srsClosed } from './workData.js';
 import { everyYear } from './yearView.js';
@@ -100,6 +101,7 @@ function inspect(rows, view, subject, t) {
   if (t.kind === 'work') {
     const assignment = typeof t.assignmentId === 'string' ? rows.assignments.find((a) => a.id === t.assignmentId && a.subjectId === subject.id) : undefined;
     if (!assignment) throw new AppError('not_found');
+    if ((assignment.planSemester ?? null) !== planSemester) throw new AppError('past_half');
     if (!srsClosed(rows, assignment)) throw new AppError('not_needed');
     const current = currentAttempt(rows.submissions.filter((r) => r.assignmentId === assignment.id && r.studentId === student.id));
     const value = parsePointsText(t.after);
@@ -189,7 +191,16 @@ function recheck(rows, platform, request, user) {
   }
 }
 
+// The rows of a table with the saved ones: the same id is replaced, a new one is added.
+const merge = (list, saved) => {
+  const byId = new Map(saved.map((r) => [r.id, r]));
+  const out = list.map((r) => byId.get(r.id) || r);
+  for (const r of saved) if (!list.some((x) => x.id === r.id)) out.push(r);
+  return out;
+};
+
 // The data, then the rows of the change log, then the state of the request: in this order, in one request.
+// -> the tables the data changed, as the request read them (the rows written put in), for the saved final result of the student
 function applyRequest(store, request, { subject, found }, at) {
   const studentId = request.studentId;
   const actorId = request.authorId;
@@ -197,23 +208,29 @@ function applyRequest(store, request, { subject, found }, at) {
     at, actorId, subjectId: subject.id, pairId: '', assignmentId: '', studentId, unit: request.unit ?? null, reason: request.reason, late: true, requestId: request.id,
   };
   let log;
+  let written;
   if (request.kind === 'mark') {
     const existing = new Map(found.existing ? [[studentId, found.existing]] : []);
-    writeMarks(store, { pair: found.pair, subject, items: [{ studentId, ...found.next }], existing, actorId, at });
+    const marks = writeMarks(store, { pair: found.pair, subject, items: [{ studentId, ...found.next }], existing, actorId, at });
+    written = { attendance: [...marks.inserted, ...marks.updated] };
     log = markChanges(found.old, found.next).map((c) => ({ ...entry, entity: 'mark', pairId: found.pair.id, ...c }));
   } else if (UNIT_KINDS.includes(request.kind)) {
-    const { old } = writeUnitResult(store, { rows: found.rows, subject, planSemester: request.planSemester ?? null, unit: request.unit, studentId, field: request.kind, value: found.value, actorId, at });
+    const { old, saved } = writeUnitResult(store, { rows: found.rows, subject, planSemester: request.planSemester ?? null, unit: request.unit, studentId, field: request.kind, value: found.value, actorId, at });
+    written = { unitResults: [saved] };
     log = [{ ...entry, entity: 'unit', field: request.kind, before: pointsText(old), after: pointsText(found.value) }];
   } else if (request.kind === 'work') {
     const done = applyPoints(store, { assignment: found.assignment, studentId, current: found.current, points: found.value, actorId, at });
+    written = { submissions: [done.saved] };
     const work = { ...entry, entity: 'work', assignmentId: found.assignment.id };
     log = [{ ...work, field: 'points', before: pointsText(done.before), after: pointsText(found.value) }];
     if (done.created || done.statusBefore !== 'checked') log.push({ ...work, field: 'status', before: done.statusBefore, after: 'checked' });
   } else {
-    const { before } = writeExamResult(store, { attempt: found.attempt, result: found.result, actorId, at });
+    const { before, saved } = writeExamResult(store, { attempt: found.attempt, result: found.result, actorId, at });
+    written = { examAttempts: [saved] };
     log = [{ ...entry, entity: 'subjectExam', field: 'try' + found.attempt.no, before, after: examText(found.result), unit: null }];
   }
   if (log.length > 0) store.insertMany('changeLog', log);
+  return written;
 }
 
 // 'request.decide' { requestId, step, verdict, note } -> { request, stale }
@@ -243,7 +260,11 @@ export function decideRequest(store, platform, data, user) {
   const found = recheck(rows, platform, request, user);
   if (!found) return save({ status: 'stale', closedAt: at }, true);
   if (onDean) return save({ status: 'prorector', ...signed }, false);
-  applyRequest(store, request, { subject: found.subject, found: { ...found.found, rows: rows.unitResults } }, at);
+  const written = applyRequest(store, request, { subject: found.subject, found: { ...found.found, rows: rows.unitResults } }, at);
+  // the saved final result of the student: the named numbers are taken again from the rows as they are now
+  const now = { ...rows, finalResults: store.list('finalResults') };
+  for (const [table, list] of Object.entries(written)) now[table] = merge(rows[table], list);
+  refreshFinal(store, platform, now, { subject: found.subject, planSemester: request.planSemester ?? null, studentId: request.studentId, changes: requestChanges(request), at });
   return save({ status: 'applied', closedAt: at, ...signed }, false);
 }
 

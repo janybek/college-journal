@@ -3,6 +3,8 @@
 import { AppError } from '../core/errors.js';
 import { localDate, localDateTime } from '../core/dates.js';
 import { readSettings, readExtra } from '../core/settings.js';
+import { yearOf } from '../core/year.js';
+import { finalFields, rulesText } from '../core/finals.js';
 import { syllabusFor } from '../core/syllabus.js';
 import { compareNames } from '../core/names.js';
 import { checkReason } from '../core/journal.js';
@@ -11,6 +13,7 @@ import { finalProblems, liveAttempts, subjectResult } from '../core/exam.js';
 import { settleLessons } from './lessonSettle.js';
 import { JOURNAL_TABLES, journalView, lastOf, viewerOf } from './journalData.js';
 import { attemptsOfCard, repeatMark, shownCard } from './repeatData.js';
+import { saveFinal, wordsOf } from './savedFinals.js';
 
 export const LEDGER_LIST_TABLES = ['subjects', 'groups', 'staff', 'syllabi', 'syllabusLines', 'topics', 'settings', 'closures'];
 export const LEDGER_TABLES = [...JOURNAL_TABLES, 'subjectExams', 'examAttempts', 'repeats', 'repeatAttempts'];
@@ -205,8 +208,24 @@ export function closeFinal(store, platform, data, user) {
     throw new AppError('invalid', { fields: [{ field: 'final', code, n }] });
   }
 
+  // The rules of the day and the numbers of every student of the sheet are saved in the same request.
+  const view = journalView(rows, platform, subject.id, user);
+  const rules = { scheme: view.scheme, split: view.split };
+  const { planSemester } = ledger.subject;
+  const { head, attempts } = examRowsOf(rows, subject.id, planSemester);
+  const students = view.students.map((s) => {
+    const r = view.results[s.id];
+    const units = r.units.map((u) => ({ unit: u.unit, current: u.current, manual: u.manual, self: u.self, control: u.control, total: u.total }));
+    const fields = finalFields({ units, semester: r.semester, admitted: r.admitted === true && Number.isInteger(r.semester), attempts: attempts.get(s.id) || [], rules });
+    return { studentId: s.id, left: s.left, examDate: head ? head.date : '', examiner: head ? head.examiner : '', ...fields };
+  });
+
   const at = localDateTime(platform.now());
-  const inserted = store.insertMany('closures', [{ subjectId: subject.id, planSemester: ledger.subject.planSemester, unit: FINAL_UNIT, closedBy: user.id, closedAt: at, reopenedBy: '', reopenedAt: '' }]);
+  const inserted = store.insertMany('closures', [{
+    subjectId: subject.id, planSemester, unit: FINAL_UNIT, closedBy: user.id, closedAt: at, reopenedBy: '', reopenedAt: '', rules: rulesText(rules.scheme, rules.split),
+  }]);
+  const settings = readSettings(rows.settings);
+  saveFinal(store, { subject, closure: inserted[0], students, rules, year: yearOf(settings.semesterStart), half: settings.semester, words: wordsOf(rows, subject), at });
   store.insertMany('changeLog', [logEntry(at, user, subject, null, 'final', 'open', 'closed')]);
   return { ledger: ledgerView({ ...rows, closures: [...rows.closures, ...inserted] }, platform, subject.id, user) };
 }

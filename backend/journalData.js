@@ -125,13 +125,14 @@ export function lastOf(list, stamp) {
   return best;
 }
 
-export function journalView(rows, platform, subjectId, user) {
+// rules: the rules of the closing day ({ scheme, split } of core/finals.js) replace the scheme and the split of the settings; the dates and editDays stay.
+export function journalView(rows, platform, subjectId, user, { rules = null } = {}) {
   const subject = typeof subjectId === 'string' ? rows.subjects.find((s) => s.id === subjectId) : undefined;
   if (!subject) throw new AppError('not_found');
   const viewer = viewerOf(user);
   const settings = readSettings(rows.settings);
-  const scheme = readScheme(rows.settings);
-  const split = readSplit(rows.settings);
+  const scheme = rules ? { ...readScheme(rows.settings), ...rules.scheme } : readScheme(rows.settings);
+  const split = rules ? { ...readSplit(rows.settings), ...rules.split } : readSplit(rows.settings);
   const owner = viewer.teacher && subject.teacherId === viewer.id;
   const all = rows.pairs.filter((p) => p.subjectId === subject.id && inSemester(p.date, settings));
   const whole = viewer.manager || viewer.reader || owner;
@@ -667,19 +668,17 @@ export const missPair = (store, platform, data, user) => changePairStatus(store,
 export const reopenPair = (store, platform, data, user) => changePairStatus(store, platform, data, user, true);
 
 // For the request of a unit result (task 14): the live row "subject + student + half of the plan + unit" gets the new value, or a row is added.
-// `rows` are the rows of 'Итоги юнитов' as the request read them. Low level: no rights, no term, no log. -> { old (number | null) }
+// `rows` are the rows of 'Итоги юнитов' as the request read them. Low level: no rights, no term, no log. -> { old (number | null), saved (the row written) }
 export function writeUnitResult(store, { rows, subject, planSemester, unit, studentId, field, value, actorId, at }) {
   const column = COLUMN_OF[field];
   const mine = rows.filter((r) => r.subjectId === subject.id && r.studentId === studentId && (r.planSemester ?? null) === planSemester && r.unit === unit);
   const row = lastOf(mine, 'updatedAt');
   const old = row && row[column] !== undefined ? row[column] : null;
   const stamp = { updatedBy: actorId, updatedAt: at };
-  if (row) {
-    store.updateMany('unitResults', [{ id: row.id, patch: { [column]: value, ...stamp } }]);
-  } else {
-    store.insertMany('unitResults', [{
+  const [saved] = row
+    ? store.updateMany('unitResults', [{ id: row.id, patch: { [column]: value, ...stamp } }])
+    : store.insertMany('unitResults', [{
       subjectId: subject.id, studentId, planSemester, unit, control: null, self: null, currentManual: null, [column]: value, ...stamp,
     }]);
-  }
-  return { old };
+  return { old, saved };
 }
