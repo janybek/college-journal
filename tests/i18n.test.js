@@ -538,7 +538,7 @@ test('unit 6 task 20: print and Excel of the ledger and of the exam sheet have t
 
 test('unit 6 task 23: the credit week in the settings and on the schedule screens has its texts in every language', () => {
   const keys = ['title', 'hint', 'start', 'end', 'clear', 'none', 'pairsNote', 'toTemplate'].map((k) => 'settings.exam.' + k);
-  keys.push('settings.college', 'settings.collegeHint', 'settings.semesterSwitch.confirm', 'settings.semesterSwitch.yes',
+  keys.push('settings.college', 'settings.collegeHint',
     'schedule.exam.day', 'schedule.exam.empty', 'schedule.exam.now');
   for (const field of ['examStart', 'examEnd']) for (const code of ['required', 'bad_value', 'too_long', 'out_of_semester']) keys.push(`settings.error.${field}.${code}`);
   for (const code of ['bad_value', 'too_long']) keys.push('settings.error.collegeName.' + code);

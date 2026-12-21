@@ -8842,3 +8842,46 @@ a.gr-card:hover { border-color: var(--primary-line); }
 }
 .page-head--bare { margin-top: calc(var(--space-4) * -1); }
 .page-head--bare:not(:has(.page-head__actions)) { display: none; }
+
+/* Academic year on the settings screen: the year under the dates, the way back under the half, the window of the switch */
+.year-line {
+  color: var(--text-muted);
+  font-size: var(--hint-fs);
+  font-weight: 600;
+}
+
+.year-line[hidden] { display: none; }
+
+.half-back {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.half-back__dates {
+  color: var(--text-muted);
+  font-size: var(--hint-fs);
+}
+
+.dialog--switch { width: min(calc(100% - 2rem), 34rem); }
+
+.switch-list { display: grid; gap: var(--space-2); }
+
+.switch-list__head, .switch-line { font-weight: 600; }
+
+.switch-list__items {
+  max-height: min(40vh, 14rem);
+  overflow-y: auto;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-inner);
+  background: var(--muted);
+  font-size: var(--hint-fs);
+}
+
+.switch-list__items li { padding: var(--space-1) 0; overflow-wrap: anywhere; }
+
+.switch-list__items li + li { border-top: 1px solid var(--border); }

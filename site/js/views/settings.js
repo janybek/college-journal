@@ -1,7 +1,7 @@
 import { call } from '../api.js';
 import { t } from '../i18n.js';
 import {
-  el, errorKey, fieldErrorKey, field, focusById, focusFirstInvalid, markBusy, refresh,
+  el, errorKey, modal, showModal, fieldErrorKey, field, focusById, focusFirstInvalid, markBusy, refresh,
   badge, emptyState, iconButton, note, pageHeader, unmarkField,
 } from '../ui.js';
 import { icon } from '../icons.js';
@@ -10,6 +10,7 @@ import { isDate, isTime, minutesOf, addMinutes, dayParts } from '../dates.js';
 import { bellOptions, nextBell } from '../bells.js';
 import { scoringCard, leaveScoringCard } from './scoringCard.js';
 import { confirmDialog } from './taskForm.js';
+import { yearOfDate, yearLabel, switchLines, backLines } from '../year.js';
 
 // Semester settings (#/settings): the semester dates and which semester is on, the days off and the bell times.
 // Drawn from `state`, so a redraw (language switch) keeps what was typed. What depends on a typed value (the date
@@ -26,7 +27,7 @@ const FIELD_NAMES = ['semesterStart', 'semesterEnd', 'semester', 'holidays', 'be
 const SEMESTERS = [1, 2];
 
 const blank = () => ({
-  loaded: null,          // { settings, extra, defaultBells, pairMinutes } from settings.get; null until loaded
+  loaded: null,          // { settings, extra, defaultBells, pairMinutes, year, back } from settings.get; null until loaded
   loadErrorKey: null,
   pending: false,
   values: null,          // what is on screen: { semesterStart, semesterEnd, semester, holidays, bells }
@@ -38,7 +39,8 @@ const blank = () => ({
   badBells: [],          // indexes of the bell fields to mark
   messageKey: null,      // an error about the whole form
   saved: false,          // the last save went through and nothing changed since
-  savedSemester: null,   // the semester the last save switched to; null: it did not switch
+  savedSemester: null,
+  returned: false,       // the last action was the way back   // the semester the last save switched to; null: it did not switch
   busy: false,
 });
 let state = blank();
@@ -64,7 +66,7 @@ export function render(root) {
     return;
   }
   const editable = canSave();
-  live = { status: null, dateHints: [], holidays: [], bells: null };
+  live = { status: null, dateHints: [], holidays: [], bells: null, year: null };
   const panels = el('div', { class: 'settings' },
     el('div', { class: 'settings__column' }, semesterPanel(editable), examPanel(editable), holidaysPanel(editable)),
     el('div', { class: 'settings__column' }, bellsPanel(editable)));
@@ -81,7 +83,7 @@ async function load(owner) {
   try {
     const data = await call('settings.get', {});
     if (state !== owner) return;
-    owner.loaded = { settings: copy(data.settings), extra: readExtra(data.extra), defaultBells: [...data.defaultBells], pairMinutes: data.pairMinutes };
+    owner.loaded = { settings: copy(data.settings), extra: readExtra(data.extra), defaultBells: [...data.defaultBells], pairMinutes: data.pairMinutes, year: data.year ?? null, back: data.back ?? null };
     owner.values = copy(data.settings);
     owner.extra = readExtra(data.extra);
     owner.loadErrorKey = null;
@@ -134,8 +136,34 @@ function semesterPanel(editable) {
     el('div', { class: 'date-pair' },
       dateField('semesterStart', 'settings-start', 'settings.start'),
       dateField('semesterEnd', 'settings-end', 'settings.end')),
+    yearLine(),
     semesterSwitch(editable),
+    backButton(editable),
     collegeField(editable));
+}
+
+// «2027–2028 учебный год» under the dates, by the typed start; an old server sends no year, then there is no line.
+function yearLine() {
+  if (!Number.isInteger(state.loaded.year)) return null;
+  live.year = el('p', { class: 'year-line', id: 'settings-year' });
+  return live.year;
+}
+
+function syncYear() {
+  if (!live?.year) return;
+  const label = yearLabel(yearOfDate(state.values.semesterStart));
+  live.year.textContent = label ? t('settings.year', { years: label }) : '';
+  live.year.hidden = !label;
+}
+
+// «Вернуть прежнее полугодие»: only when the server remembers a half before the last switch.
+function backButton(editable) {
+  const lines = editable && permissions().includes('settings.restoreHalf') ? backLines(state.loaded.back) : null;
+  if (!lines) return null;
+  return el('div', { class: 'half-back' },
+    el('button', { type: 'button', id: 'settings-back', class: 'button button--secondary', onclick: restoreHalf },
+      icon('clock'), t('settings.back.button')),
+    el('p', { class: 'half-back__dates' }, t(lines.dates.key, lines.dates.params)));
 }
 
 // A date field of the semester values or of the extra values, with the date in words under it.
@@ -416,6 +444,7 @@ function checkBells(bells, pairMinutes) {
 
 function syncAll() {
   if (!live || !state.values) return;
+  syncYear();
   for (const { read, hint } of live.dateHints) if (hint) hint.textContent = dateHint(read());
   const { semesterStart, semesterEnd } = state.values;
   for (const { date, outside } of live.holidays) {
@@ -498,6 +527,7 @@ function saveBar() {
   live.status = el('p', { class: 'savebar__status', 'aria-live': 'polite' });
   return [
     el('div', { class: 'notes settings-notes', id: 'settings-notes', role: 'status' },
+      state.returned ? note('success', t('settings.back.done')) : null,
       state.saved ? [
         note('success', state.savedSemester ? t('settings.saved') + ' ' + t('settings.savedSemester', { n: state.savedSemester }) : t('settings.saved')),
         note('info', t('settings.savedHint')),
@@ -536,26 +566,35 @@ async function save() {
     return;
   }
 
-  // The semester is switched: its ledgers, exams and retakes close for good, so the person is asked first.
-  if (values.semester !== owner.loaded.settings.semester) {
-    const yes = await confirmDialog({
-      id: 'settings-switch', title: t('settings.semesterSwitch.confirm'), no: t('common.cancel'), yes: t('settings.semesterSwitch.yes'),
-    });
-    if (state !== owner) return;
-    if (!yes) {
-      focusById('settings-save');
-      return;
-    }
-  }
-
+  owner.returned = false;
   owner.busy = true;
   refresh();
   try {
-    const data = await call('settings.save', { settings: copy(values), extra: { ...owner.extra } });
+    let data;
+    try {
+      data = await call('settings.save', { settings: copy(values), extra: { ...owner.extra } });
+    } catch (error) {
+      if (error.code !== 'needs_confirm') throw error;
+      // The half is switched: its ledgers, exams and retakes close for good, so the person is shown what is left and asked.
+      const field = Array.isArray(error.fields) ? error.fields.find((f) => f?.field === 'half') : null;
+      owner.busy = false;
+      refresh();
+      const yes = await switchDialog(switchLines(field, owner.loaded.year));
+      if (state !== owner) return;
+      if (!yes) {
+        focusById('settings-save');
+        return;
+      }
+      owner.busy = true;
+      refresh();
+      data = await call('settings.save', { settings: copy(values), extra: { ...owner.extra }, confirm: true });
+    }
     if (state !== owner) return;
     const before = owner.loaded.settings.semester;
     owner.loaded.settings = copy(data.settings);
     owner.loaded.extra = readExtra(data.extra);
+    if ('year' in data) owner.loaded.year = data.year ?? null;
+    if ('back' in data) owner.loaded.back = data.back ?? null;
     if (data.settings.semester !== before) owner.savedSemester = data.settings.semester;
     owner.values = copy(data.settings);
     owner.extra = readExtra(data.extra);
@@ -571,6 +610,66 @@ async function save() {
   refresh();
   if (Object.keys(owner.errors).length > 0) focusFirstInvalid();
   else focusById('settings-save');
+}
+
+// The window of the switch: what is left unclosed, what is lost from sight, two buttons. Resolves to true on «Включить».
+function switchDialog({ title, unclosed, noExam, requests }) {
+  return new Promise((resolve) => {
+    let answer = false;
+    const dialog = modal({
+      id: 'settings-switch', labelledBy: 'settings-switch-title', className: 'dialog--confirm dialog--switch',
+      onClose: () => { dialog.remove(); resolve(answer); },
+    },
+    el('h2', { class: 'dialog__title', id: 'settings-switch-title' }, t(title.key, title.params)),
+    unclosed.length > 0 ? el('div', { class: 'switch-list' },
+      el('p', { class: 'switch-list__head' }, t('settings.switch.unclosed', { n: unclosed.length })),
+      el('ul', { class: 'switch-list__items', tabindex: '0' }, unclosed.map((line) => el('li', {}, line)))) : null,
+    noExam > 0 ? el('p', { class: 'switch-line' }, t('settings.switch.noExam', { n: noExam })) : null,
+    requests > 0 ? el('p', { class: 'switch-line' }, t('settings.switch.requests', { n: requests })) : null,
+    el('p', { class: 'dialog__note' }, t('settings.switch.closed')),
+    el('div', { class: 'dialog__actions' },
+      el('button', { type: 'button', id: 'settings-switch-no', class: 'button button--secondary', onclick: () => dialog.close() }, t('common.cancel')),
+      el('button', { type: 'button', id: 'settings-switch-yes', class: 'button button--primary', onclick: () => { answer = true; dialog.close(); } }, t('settings.switch.yes'))));
+    showModal(document.body, dialog);
+  });
+}
+
+// «Вернуть прежнее полугодие»: asks first, then the dates, the half and the credit week come back as they were.
+async function restoreHalf() {
+  const owner = state;
+  const lines = backLines(owner.loaded?.back);
+  if (owner.busy || !lines) return;
+  const yes = await confirmDialog({ id: 'settings-back-ask', title: t(lines.question.key, lines.question.params), no: t('common.cancel'), yes: t('settings.back.yes') });
+  if (state !== owner) return;
+  if (!yes) {
+    focusById('settings-back');
+    return;
+  }
+  owner.busy = true;
+  owner.errors = {};
+  owner.messageKey = null;
+  owner.saved = false;
+  refresh();
+  try {
+    const data = await call('settings.restoreHalf', {});
+    if (state !== owner) return;
+    owner.loaded.settings = copy(data.settings);
+    owner.loaded.extra = readExtra(data.extra);
+    owner.loaded.year = data.year ?? null;
+    owner.loaded.back = data.back ?? null;
+    owner.values = copy(data.settings);
+    owner.extra = readExtra(data.extra);
+    owner.returned = true;
+  } catch (error) {
+    if (state !== owner) return;
+    owner.messageKey = errorKey(error.code);
+    if (error.code === 'past_half') owner.loaded.back = null;
+  } finally {
+    owner.busy = false;
+  }
+  if (state !== owner) return;
+  refresh();
+  focusById('settings-save');
 }
 
 // Field errors go to their blocks; anything else is one line above the button. What was typed stays.
