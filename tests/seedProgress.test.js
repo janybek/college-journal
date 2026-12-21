@@ -50,7 +50,8 @@ function stand(options) {
   const group = (name) => memory.list('groups').find((g) => g.name === name).id;
   const student = (no) => memory.list('students').find((x) => x.cardNo === no).id;
   const staff = (login) => memory.list('staff').find((x) => x.login === login).id;
-  return { store: memory, timed, group, student, staff };
+  const call = (action, data, who = 'dean') => handleRequest({ action, token: login(who), data }, ctx);
+  return { store: memory, call, timed, group, student, staff };
 }
 
 const s = stand({ progress: true });
@@ -61,7 +62,7 @@ test('the students at risk and the debts of the stand', () => {
   assert.deepEqual([byId(list, s.student('S3001')).risk, byId(list, s.student('S3002')).risk, byId(list, s.student('S1001')).risk], [1, 1, 0]);
 
   const a = s.timed('dir.person', { table: 'students', id: s.student('S3001') });
-  assert.deepEqual(a.subjects.map((x) => x.name), ['Анатомия', 'Информатика', 'Физиология']);
+  assert.deepEqual(a.subjects.map((x) => x.name), ['Анатомия', 'Информатика', 'Физиология']);   // the current one only: the past year is a subject of its own
   assert.deepEqual(a.subjects.map((x) => x.state), ['going', 'risk', 'going']);
   const subjectId = a.debts[0].subjectId;
   assert.deepEqual(a.debts, [{ name: 'Информатика', groupName: '03-1', planSemester: 2, year: 2025, state: 'fail', total: 47, repeat: 'open', subjectId }]);
@@ -112,4 +113,39 @@ test('without progress the stand is as before', () => {
   const plain = stand();
   assert.equal(plain.store.list('unitResults').some((r) => r.planSemester === 2), false);
   assert.equal(plain.store.list('repeats').length, 4);
+});
+
+test('the past year is a subject of its own: debts, repeat candidates, one current subject in the lists, the way back', () => {
+  const past = s.store.list('subjects').filter((x) => x.name === 'Информатика' && x.groupId === s.group('03-1'));
+  assert.deepEqual(past.map((x) => x.year).sort(), [2025, 2026]);
+  const old = past.find((x) => x.year === 2025);
+  const debt = (no) => s.timed('dir.person', { table: 'students', id: s.student(no) }).debts;
+  for (const no of ['S3001', 'S3002', 'S3004']) {
+    const d = debt(no);
+    assert.equal(d.length, 1, no);
+    assert.deepEqual([d[0].subjectId, d[0].year, d[0].planSemester], [old.id, 2025, 2]);
+  }
+  assert.deepEqual(debt('S3001').map((x) => x.state), ['fail']);
+  assert.deepEqual(debt('S3004').map((x) => [x.state, x.total]), [['noExam', null]]);
+  assert.deepEqual(debt('S3003'), []);
+
+  const cand = s.timed('repeat.candidates', {}).subjects;
+  const mine = cand.filter((x) => x.subjectId === old.id);
+  assert.equal(mine.length, 1);
+  assert.equal(mine[0].name, 'Информатика');
+  assert.equal(cand.filter((x) => x.name === 'Информатика' && x.groupName === '03-1').length, 1);
+
+  const current = (rows) => rows.filter((x) => x.name === 'Информатика' && x.groupName === '03-1');
+  assert.equal(current(s.timed('journal.list', {}).subjects).length, 1);
+  const g3 = s.group('03-1');
+  assert.equal(s.timed('dir.list', { table: 'subjects' }).rows.filter((x) => x.name === 'Информатика' && x.groupId === g3).length, 1);
+});
+
+test('after the switch to the spring the settings give the way back', () => {
+  const t = stand({ progress: true });
+  assert.equal(t.call('settings.get', {}).data.back ?? null, null);
+  const cur = t.call('settings.get', {}).data.settings;
+  const r = t.call('settings.save', { settings: { ...cur, semester: 2 }, confirm: true });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.ok(t.call('settings.get', {}).data.back);
 });

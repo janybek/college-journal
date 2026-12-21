@@ -226,6 +226,22 @@ test('--demo --wipe: old records are erased, the administrator is the same, demo
   assert.deepEqual([back.store.list('groups').map((g) => g.name), back.store.list('staff').map((s) => s.login)], [['OLD-1'], ['admin', 'old']]);
 });
 
+test('--demo --wipe erases the saved results of the closed sheets and the remembered half (the wipe goes by the whole schema)', async (t) => {
+  const config = withOldRecords(t);
+  const old = open(t, config);
+  const subjectId = old.store.list('subjects')[0].id;
+  old.store.insert('finalResults', { studentId: 'st_old', subjectId, closureId: 'cl_old', year: 2025, half: 2, planSemester: 2, disciplineName: 'Старая дисциплина', groupName: 'OLD-1', status: 'done', total: 70, word: 'satisfactory' });
+  old.store.insert('settings', { key: 'prevHalf', value: JSON.stringify({ year: 2025, semester: 2 }) });
+  old.close();
+  const out = [];
+  assert.equal((await runWipe(config, out)).code, EXIT.ok, out.join('\n'));
+  assert.match(out.join('\n'), /finalResults: 1/);
+  const base = open(t, config);
+  assert.equal(base.store.list('finalResults').some((r) => r.studentId === 'st_old' || r.disciplineName === 'Старая дисциплина'), false);
+  assert.equal(base.store.list('settings').some((r) => r.key === 'prevHalf' && r.value.includes('2025')), false);
+  base.close();
+});
+
 test('--demo without --wipe on a base with old records still refuses; --wipe refuses without alertDir, with the file, or while the supervisor lives', async (t) => {
   const config = withOldRecords(t);
   const before = JSON.stringify(snapshotStaff(config));
