@@ -9,6 +9,13 @@ export function readOnce(store) {
       return [...seen.get(name)];
     },
     get: (...args) => store.get(...args),
+    // Every row of a sheet, whatever the year: also read once.
+    every(name) {
+      const key = `every:${name}`;
+      if (!seen.has(key)) seen.set(key, store.every ? store.every(name) : store.list(name));
+      return [...seen.get(key)];
+    },
+    year: () => (store.year ? store.year() : null),
   };
   for (const name of new Set([...WRITES, ...Object.keys(store)])) {
     if (!(name in view)) view[name] = () => { throw new Error('read-only'); };

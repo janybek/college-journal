@@ -48,7 +48,7 @@ export function studentGrades(rows, platform, user) {
     minimum: scheme.minimum, fair: scheme.fair, good: scheme.good, excellent: scheme.excellent,
   };
   const groupId = student ? student.groupId : '';
-  const repeats = studentRepeats(rows, platform, me);
+  const repeats = studentRepeats(rows, platform, me, rows.everySubjects);
   const repeatKey = repeats.length > 0 ? { repeats } : {};
   const myCards = (rows.repeats || []).filter((c) => c.studentId === me);
   if (!groupId) return { today, scheme: schemeOut, split: splitOut, subjects: [], stateExams: [], ...repeatKey };

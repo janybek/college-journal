@@ -106,7 +106,7 @@ export function repeatMark(card, attempts, scheme, split) {
 }
 
 // The own cards of a student, the newest first; no id of a card or of a try, no commission.
-export function studentRepeats(rows, platform, studentId) {
+export function studentRepeats(rows, platform, studentId, subjects = rows.subjects) {
   const today = localDate(platform.now());
   const scheme = readScheme(rows.settings);
   const split = readSplit(rows.settings);
@@ -120,7 +120,7 @@ export function studentRepeats(rows, platform, studentId) {
   return mine.map((card) => {
     const attempts = liveAttempts(byCard.get(card.id) || []);
     const result = repeatResult({ card, attempts, scheme, split });
-    const subject = rows.subjects.find((s) => s.id === card.subjectId) || { name: '' };
+    const subject = subjects.find((s) => s.id === card.subjectId) || { name: '' };
     const prev = prevOf(card);
     return {
       subjectId: card.subjectId, subjectName: subject.name, planSemester: card.planSemester, kind: card.kind, orderNo: card.orderNo, orderDate: card.orderDate,

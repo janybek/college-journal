@@ -121,6 +121,8 @@ const ROLE_ACTIONS = {
   'announce.remove': { admin: true, dean: true, teacher: true },
 };
 
+export const ACTIONS = Object.keys(ROLE_ACTIONS);
+
 const has = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 
 // 'public' (no token), 'any' (any logged-in user), 'role' (needs a role) or null (unknown action).

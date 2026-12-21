@@ -10,6 +10,7 @@ import { EXAM_SHEETS, PROGRESS_SHEETS, halfOf, readSheets, subjectProgress } fro
 import { halfResults, halvesOf } from './repeatSnapshot.js';
 import { studentRepeats } from './repeatData.js';
 import { isCurrent } from './workData.js';
+import { everyYear } from './yearView.js';
 
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const byName = (a, b) => compareNames(a.name, b.name) || cmp(a.id, b.id);
@@ -97,7 +98,7 @@ export function studentCard(store, platform, user, id) {
   const group = rows.groups.find((g) => g.id === student.groupId);
   const items = halfSubjects(rows, platform, user, settings, student.groupId).map(({ subject, progress }) => ({ subject, progress, row: rowOf(progress, student.id) }));
   const figures = figuresOf(items.map((i) => i.row));
-  const repeats = studentRepeats(rows, platform, student.id);
+  const repeats = studentRepeats(rows, platform, student.id, everyYear(store, 'subjects'));
   const debts = debtsOf(rows, platform, user, student, settings);
   return {
     table: 'students', today: localDate(platform.now()), semester: settings.semester,

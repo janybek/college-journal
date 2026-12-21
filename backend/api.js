@@ -20,6 +20,7 @@ import { stateExamHandlers } from './handlers/stateExam.js';
 import { announceHandlers } from './handlers/announce.js';
 import { repeatHandlers } from './handlers/repeat.js';
 import { homeHandlers } from './handlers/home.js';
+import { ALL_YEARS, yearView } from './yearView.js';
 
 // Single entry point of the server. No Node-only APIs: this file is bundled for Apps Script.
 export { publicUser } from './users.js';
@@ -98,7 +99,15 @@ function dispatch(request, ctx) {
   }
   const handler = Object.prototype.hasOwnProperty.call(handlers, action) ? handlers[action] : null;
   if (!handler) throw new AppError('bad_request');
-  return handler(data, ctx, user);
+  if (ALL_YEARS.includes(action)) return handler(data, ctx, user);
+  // Every other action sees the subjects of the current year only; a subject of another year answers `past_year`, not `not_found`.
+  const store = yearView(ctx.store);
+  try {
+    return handler(data, { ...ctx, store }, user);
+  } catch (error) {
+    if (error instanceof AppError && error.code === 'not_found' && store.hides(data)) throw new AppError('past_year');
+    throw error;
+  }
 }
 
 // Never throws. Always returns { ok, data | error, serverTime }.

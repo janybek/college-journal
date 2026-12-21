@@ -12,6 +12,7 @@ import { LEDGER_TABLES, examRowsOf, readLedgerRows } from './ledgerData.js';
 import { writeExamResult } from './examData.js';
 import { applyPoints } from './workGrade.js';
 import { srsClosed } from './workData.js';
+import { everyYear } from './yearView.js';
 
 export const REQUEST_TABLES = [...LEDGER_TABLES, 'requests'];
 const VIEW_TABLES = ['requests', 'subjects', 'groups', 'staff', 'students', 'pairs', 'assignments', 'examAttempts'];
@@ -22,10 +23,13 @@ const bad = (field, code) => new AppError('invalid', { fields: [{ field, code }]
 const isOpen = (r) => r.status === 'dean' || r.status === 'prorector';
 const nameOf = (list, id) => (list.find((r) => r.id === id) || { fullName: '' }).fullName;
 
+// The names in a request stay when its subject is of another year: these lists keep every year.
+const everyNames = (store) => ({ everySubjects: everyYear(store, 'subjects'), everyPairs: everyYear(store, 'pairs'), everyAssignments: everyYear(store, 'assignments') });
+
 function readRows(store, tables) {
   const rows = {};
   for (const table of tables) rows[table] = store.list(table);
-  return rows;
+  return { ...rows, ...everyNames(store) };
 }
 
 // The person from the base: the roles come from the row of the staff, a switched-off person is nobody. -> { id, roles } | null
@@ -37,10 +41,10 @@ function actorOf(rows, user) {
 
 // The request as the answer shows it: field by field, names of deleted people and subjects are empty.
 function requestView(rows, r, actor) {
-  const subject = rows.subjects.find((s) => s.id === r.subjectId);
+  const subject = (rows.everySubjects || rows.subjects).find((s) => s.id === r.subjectId);
   const group = subject ? rows.groups.find((g) => g.id === subject.groupId) : undefined;
-  const pair = r.pairId ? rows.pairs.find((p) => p.id === r.pairId) : undefined;
-  const assignment = r.assignmentId ? rows.assignments.find((a) => a.id === r.assignmentId) : undefined;
+  const pair = r.pairId ? (rows.everyPairs || rows.pairs).find((p) => p.id === r.pairId) : undefined;
+  const assignment = r.assignmentId ? (rows.everyAssignments || rows.assignments).find((a) => a.id === r.assignmentId) : undefined;
   const attempt = r.kind === 'exam' && r.attemptId ? rows.examAttempts.find((a) => a.id === r.attemptId) : undefined;
   return {
     id: r.id, kind: r.kind, status: r.status, createdAt: r.createdAt,
@@ -115,7 +119,7 @@ function inspect(rows, view, subject, t) {
 
 // 'request.create' { kind, subjectId, unit, pairId, assignmentId, studentId, before, after, reason } -> { request }
 export function createRequest(store, platform, data, user) {
-  const rows = { ...readLedgerRows(store, platform), requests: store.list('requests') };
+  const rows = { ...readLedgerRows(store, platform), requests: store.list('requests'), ...everyNames(store) };
   if (!REQUEST_KINDS.includes(data.kind) || typeof data.before !== 'string' || typeof data.after !== 'string') throw new AppError('bad_request');
   const subject = typeof data.subjectId === 'string' ? rows.subjects.find((s) => s.id === data.subjectId) : undefined;
   if (!subject) throw new AppError('not_found');
@@ -214,7 +218,7 @@ function applyRequest(store, request, { subject, found }, at) {
 
 // 'request.decide' { requestId, step, verdict, note } -> { request, stale }
 export function decideRequest(store, platform, data, user) {
-  const rows = { ...readLedgerRows(store, platform), requests: store.list('requests') };
+  const rows = { ...readLedgerRows(store, platform), requests: store.list('requests'), ...everyNames(store) };
   const request = typeof data.requestId === 'string' ? rows.requests.find((r) => r.id === data.requestId) : undefined;
   if (!request) throw new AppError('not_found');
   if (!isOpen(request)) throw new AppError('request_closed');

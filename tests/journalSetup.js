@@ -122,6 +122,7 @@ export function setup({ makeStore = (schema, platform) => createMemoryStore(sche
     assignments: store.list('assignments'), submissions: store.list('submissions'), files: store.list('files'), unitResults: store.list('unitResults'),
     closures: store.list('closures'), requests: store.list('requests'), announcements: store.list('announcements'), stateExams: store.list('stateExams'),
     stateExamResults: store.list('stateExamResults'), subjectExams: store.list('subjectExams'), examAttempts: store.list('examAttempts'), repeats: store.list('repeats'), repeatAttempts: store.list('repeatAttempts'), settings: store.list('settings'),
+    subjects: store.list('subjects'), weekTemplate: store.list('weekTemplate'), topics: store.list('topics'), syllabi: store.list('syllabi'), finalResults: store.list('finalResults'),
     disk: files ? files.names() : [],
   }));
 
@@ -193,7 +194,24 @@ export function setup({ makeStore = (schema, platform) => createMemoryStore(sche
   // the second half of the year through the real settings.save of the deanery; returns its response
   const switchSemester = () => {
     at('2027-01-11');
-    return call('settings.save', { settings: { semesterStart: '2027-01-11', semesterEnd: '2027-05-30', holidays: [], bells: DEFAULT_BELLS, semester: 2 } }, t.dean);
+    return call('settings.save', { settings: { semesterStart: '2027-01-11', semesterEnd: '2027-05-30', holidays: [], bells: DEFAULT_BELLS, semester: 2 }, confirm: true }, t.dean);
+  };
+
+  // a subject of the last year written straight into the store (year 2025): Информатика of 01-1 with teacher1, its Wednesday slot 1, a closed pair
+  // of 2026-03-04 with a mark of a1, a planned pair of 2026-12-02, an assignment and the closed unit 1; returns their ids
+  const pastYear = () => {
+    const old = store.insert('subjects', { name: 'Информатика', disciplineId: ds1, groupId: g1, teacherId: ids.teacher1, scheme: 'A', year: 2025 }).id;
+    const template = store.insert('weekTemplate', { weekday: 3, slot: 1, subjectId: old, roomId: '' }).id;
+    const pair = (date, status) => store.insert('pairs', { subjectId: old, groupId: g1, teacherId: ids.teacher1, date, slot: 1, startTime: '08:00', status, roomId: '', lessonType: 'lecture', topicId: '', substitute: false }).id;
+    const closedPair = pair('2026-03-04', 'closed');
+    const plannedPair = pair('2026-12-02', 'planned');
+    store.insert('attendance', { pairId: closedPair, studentId: ids.a1, status: 'present', noCoat: false, activity: null, source: 'teacher', markedBy: ids.teacher1, markedAt: '2026-03-04 08:10:00' });
+    const assignment = store.insert('assignments', {
+      subjectId: old, kind: 'srs', planSemester: 2, unit: 1, topicId: '', pairId: '', title: 'СРС прошлого года', description: '', dueAt: '2026-03-20 23:59:00',
+      maxPoints: 10, createdBy: ids.teacher1, createdAt: '2026-03-01 12:00:00', updatedBy: '', updatedAt: '',
+    }).id;
+    const closure = store.insert('closures', { subjectId: old, planSemester: 2, unit: 1, closedBy: ids.teacher1, closedAt: '2026-04-30 12:00:00', reopenedBy: '', reopenedAt: '' }).id;
+    return { subjectId: old, templateId: template, closedPair, plannedPair, assignmentId: assignment, closureId: closure };
   };
 
   const mark = (pairId, key, status, activity, markedAt, extra = {}) => store.insert('attendance', {
@@ -210,7 +228,7 @@ export function setup({ makeStore = (schema, platform) => createMemoryStore(sche
 
   return {
     store, spy: { lists: spied.lists, writes: spied.writes, reset: spied.reset }, platform, call, t, at, tick, running, snapshot, ids, mark, pairOf, files, task, attempt,
-    closeUnit, request, unitNumbers, allUnits, examHead, examRow, closeFinal, failed, repeatCard, repeatTry, switchSemester,
+    closeUnit, request, unitNumbers, allUnits, examHead, examRow, closeFinal, failed, repeatCard, repeatTry, switchSemester, pastYear,
     a1: ids.a1, a2: ids.a2, a3: ids.a3, a4: ids.a4, b1: ids.b1, g1, g2, ds1, ds2, sb1, sb2, p0901, p0908, p0915, p0922, q0904, q0911, syllabusId,
   };
 }
