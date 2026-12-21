@@ -116,7 +116,7 @@ for (const [label, settings] of [['default numbers', []], ['50 / 50 / 25', NUMBE
   test(`seedRepeat: the numbers of the half do not change when the semester is switched, and the deanery can enrol one more (${label})`, () => {
     const { store, platform, call, subject } = stand(settings);
     const dean = { id: store.list('staff').find((p) => p.login === 'dean').id, roles: ['dean', 'teacher'] };
-    const numbers = () => halfResults(readLedgerRows(store, platform), platform, subject, 1, dean).students
+    const numbers = () => halfResults(readLedgerRows(store, platform), subject, 1).students
       .map((s) => ({ ...s })).sort((a, b) => a.id.localeCompare(b.id));
     const before = numbers();
     assert.equal(before.length, 22);

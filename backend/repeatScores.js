@@ -123,7 +123,11 @@ export function closeRepeat(store, platform, data, user) {
   if (state.blocking.length > 0 && !force) throw invalid([{ field: 'close', code: state.blocking[0].code }]);
   if (state.retakesLeft && data.acceptFail !== true) throw invalid([{ field: 'acceptFail', code: 'required' }]);
   const at = localDateTime(platform.now());
-  const row = saved(store, card, { status: state.outcome, closedBy: user.id, closedAt: at, updatedBy: user.id, updatedAt: at });
+  // the result of the closing day is kept on the card: the thresholds that change later do not touch it
+  const kept = {
+    finalSemester: result.semester, finalStatus: result.status, finalExam: result.exam, finalTotal: result.total, finalWord: result.word === null || result.word === undefined ? '' : result.word, finalAt: at,
+  };
+  const row = saved(store, card, { status: state.outcome, closedBy: user.id, closedAt: at, ...kept, updatedBy: user.id, updatedAt: at });
   store.insertMany('changeLog', [logRow(at, user, card, 'status', 'open', state.outcome)]);
   return { repeat: cardView(rows, platform, row, user) };
 }
@@ -141,7 +145,9 @@ export function reopenRepeat(store, platform, data, user) {
   const problem = reasonProblem(data.reason);
   if (problem) throw invalid([problem]);
   const at = localDateTime(platform.now());
-  const row = saved(store, card, { status: 'open', closedBy: '', closedAt: '', updatedBy: user.id, updatedAt: at });
+  const row = saved(store, card, {
+    status: 'open', closedBy: '', closedAt: '', finalSemester: null, finalStatus: '', finalExam: null, finalTotal: null, finalWord: '', finalAt: '', updatedBy: user.id, updatedAt: at,
+  });
   store.insertMany('changeLog', [logRow(at, user, card, 'status', card.status, 'open', data.reason.trim())]);
   return { repeat: cardView(rows, platform, row, user) };
 }

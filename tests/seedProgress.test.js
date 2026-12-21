@@ -64,7 +64,7 @@ test('the students at risk and the debts of the stand', () => {
   assert.deepEqual(a.subjects.map((x) => x.name), ['Анатомия', 'Информатика', 'Физиология']);
   assert.deepEqual(a.subjects.map((x) => x.state), ['going', 'risk', 'going']);
   const subjectId = a.debts[0].subjectId;
-  assert.deepEqual(a.debts, [{ name: 'Информатика', groupName: '03-1', planSemester: 2, state: 'fail', total: 47, repeat: 'open', subjectId }]);
+  assert.deepEqual(a.debts, [{ name: 'Информатика', groupName: '03-1', planSemester: 2, year: 2025, state: 'fail', total: 47, repeat: 'open', subjectId }]);
   assert.equal(a.totals.repeats, 1);
 
   const b = s.timed('dir.person', { table: 'students', id: s.student('S3002') });

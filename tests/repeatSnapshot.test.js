@@ -13,13 +13,13 @@ const prepare = () => {
   const dean = { id: s.ids.dean, roles: ['dean', 'teacher'] };
   const subject = () => s.store.list('subjects').find((x) => x.id === s.sb1);
   const byId = (r) => Object.fromEntries(r.students.map((x) => [x.id, x]));
-  const half = (planSemester = 1) => halfResults(rows(), s.platform, subject(), planSemester, dean);
+  const half = (planSemester = 1) => halfResults(rows(), subject(), planSemester);
   return { s, rows, dean, subject, byId, half };
 };
 
 test('the previous result: the same numbers before and after the switch of the semester', () => {
   const { s, rows, subject, byId, half } = prepare();
-  assert.deepEqual(halvesOf(rows(), subject()), [{ planSemester: 1, current: true }]);
+  assert.deepEqual(halvesOf(rows(), subject()), [{ planSemester: 1, year: 2026, current: true }]);
   const beforeAll = half();
   assert.equal(beforeAll.current, true);
   const before = byId(beforeAll);
@@ -27,7 +27,7 @@ test('the previous result: the same numbers before and after the switch of the s
   assert.deepEqual([before[s.ids.a3].status, before[s.ids.a3].total], ['not_admitted', null]);
   assert.deepEqual(Object.keys(before[s.ids.a2]), ['id', 'fullName', 'semester', 'complete', 'admitted', 'attempts', 'status', 'tries', 'exam', 'total', 'word', 'next']);
   s.switchSemester();
-  assert.deepEqual(halvesOf(rows(), subject()), [{ planSemester: 1, current: false }]);
+  assert.deepEqual(halvesOf(rows(), subject()), [{ planSemester: 1, year: 2026, current: false }]);
   const afterAll = half();
   assert.equal(afterAll.current, false);
   assert.deepEqual(byId(afterAll), before);
@@ -40,7 +40,7 @@ test('a final sheet opened again is no half; a syllabus of the next half without
   s.switchSemester();
   s.store.insert('syllabi', { disciplineId: s.ds1, teacherId: s.ids.teacher1, semester: 2, planSemester: 2, status: 'approved', version: 1 });
   applyLinesUpgrade(s.store, s.platform);
-  assert.deepEqual(halvesOf(rows(), subject()), [{ planSemester: 1, current: false }]);
+  assert.deepEqual(halvesOf(rows(), subject()), [{ planSemester: 1, year: 2026, current: false }]);
   assert.deepEqual(byId(half()), before);
   const final = s.store.list('closures').find((c) => c.unit === 0);
   s.store.update('closures', final.id, { reopenedBy: s.ids.admin, reopenedAt: '2027-01-12 10:00:00' });
@@ -57,9 +57,11 @@ test('students who moved, were switched off or joined later', () => {
   const after = half();
   assert.deepEqual(byId(after)[s.a2], before[s.a2]);
   const ids = after.students.map((x) => x.id);
-  // like the ledger: every active student of the group is listed, also one who joined after the half was closed; a switched-off one only with a trace
-  assert.ok(!ids.includes(s.a4));
-  assert.deepEqual(ids.sort(), [s.a1, s.a2, s.a3, joined, s.b1].sort());
+  // the rows of the closing day only: a newcomer (joined after the closing) and a student who moved in later have none; the name is the present one
+  assert.ok(!ids.includes(joined) && !ids.includes(s.b1) && !ids.includes(s.a4));
+  assert.deepEqual(ids.sort(), [s.a1, s.a2, s.a3].sort());
+  s.store.update('students', s.a1, { fullName: 'Асанов Айдар Исправленный' });
+  assert.equal(byId(half())[s.a1].fullName, 'Асанов Айдар Исправленный');
 });
 
 test('next comes from the attempts only: a card of the repeat and a student who left change nothing; both halves agree', () => {
@@ -80,7 +82,7 @@ test('a teacher changed after the switch: the same numbers', () => {
   const before = byId(half());
   s.switchSemester();
   s.store.update('subjects', s.sb1, { teacherId: s.ids.teacher2 });
-  assert.deepEqual(halvesOf(rows(), subject()), [{ planSemester: 1, current: false }]);
+  assert.deepEqual(halvesOf(rows(), subject()), [{ planSemester: 1, year: 2026, current: false }]);
   assert.deepEqual(byId(half()), before);
 });
 
@@ -106,7 +108,7 @@ test('settings 50 / 50 / 25 are read from the settings, not from the code', () =
   const rows = () => Object.fromEntries(LEDGER_TABLES.map((t) => [t, s.store.list(t)]));
   const subject = () => s.store.list('subjects').find((x) => x.id === s.sb1);
   const dean = { id: s.ids.dean, roles: ['dean', 'teacher'] };
-  const run = () => Object.fromEntries(halfResults(rows(), s.platform, subject(), 1, dean).students.map((x) => [x.id, x]));
+  const run = () => Object.fromEntries(halfResults(rows(), subject(), 1).students.map((x) => [x.id, x]));
   const before = run();
   s.switchSemester();
   assert.deepEqual(run(), before);

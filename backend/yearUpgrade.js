@@ -7,6 +7,8 @@ import { readScheme, readSplit } from '../core/scoring.js';
 import { FINAL_UNIT } from '../core/ledger.js';
 import { finalFields, rulesText } from '../core/finals.js';
 import { yearOf } from '../core/year.js';
+import { liveAttempts } from '../core/exam.js';
+import { isMain, repeatResult } from '../core/repeat.js';
 import { LEDGER_TABLES, examRowsOf } from './ledgerData.js';
 import { countHalf, refreshFinal, requestChanges } from './finalData.js';
 import { placeOf, saveFinal, savedFinal, wordsOf } from './savedFinals.js';
@@ -82,6 +84,28 @@ export function applyYearUpgrade(store, platform) {
           if (refreshFinal(store, platform, rows, { subject, planSemester, studentId: row.studentId, changes, at, counts })) result.refreshed += 1;
         }
       }
+    }
+
+    // 4. The closed cards of the repeat course that were closed before the saved result: the result of the rules of today is kept on them.
+    const closed = store.list('repeats').filter((c) => isMain(c) && (c.finalAt || '') !== c.closedAt);
+    if (closed.length > 0) {
+      const settingRows = store.list('settings');
+      const scheme = readScheme(settingRows);
+      const split = readSplit(settingRows);
+      const byCard = new Map();
+      for (const a of store.list('repeatAttempts')) {
+        if (!byCard.has(a.repeatId)) byCard.set(a.repeatId, []);
+        byCard.get(a.repeatId).push(a);
+      }
+      const patches = closed.map((card) => {
+        const r = repeatResult({ card, attempts: liveAttempts(byCard.get(card.id) || []), scheme, split });
+        return {
+          id: card.id,
+          patch: { finalSemester: r.semester, finalStatus: r.status, finalExam: r.exam, finalTotal: r.total, finalWord: r.word === null || r.word === undefined ? '' : r.word, finalAt: card.closedAt },
+        };
+      });
+      store.updateMany('repeats', patches);
+      result.repeats = patches.length;
     }
   };
   if (typeof store.transaction === 'function') store.transaction(run);

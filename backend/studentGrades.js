@@ -150,7 +150,7 @@ export function studentGrades(rows, platform, user) {
         return finalOf(rows, subject.id, planSemester, me, result, scheme, card !== null);
       };
       return {
-        subjectId: subject.id, name: subject.name, teacherName: teacher ? teacher.fullName : '', hasSyllabus: syllabus !== null,
+        subjectId: subject.id, name: mineRow ? mineRow.disciplineName : subject.name, teacherName: mineRow ? mineRow.teacherName : (teacher ? teacher.fullName : ''), hasSyllabus: syllabus !== null,
         units: result.units.map((u) => ({
           unit: u.unit, title: titles.get(u.unit) || '', current: u.current, manual: u.manual !== null,
           self: u.self, control: u.control, total: u.total, word: u.word, currentLow: u.currentLow, controlLow: u.controlLow,

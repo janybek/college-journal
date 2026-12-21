@@ -262,7 +262,7 @@ test('repeat.candidates: subjects with a closed final sheet; students who may re
 
 test('repeat.enrol and repeat.candidates read every table once', () => {
   const { s, enrol } = ready();
-  const tables = ['repeats', 'repeatAttempts', 'subjects', 'groups', 'staff', 'students', 'settings', 'syllabi', 'syllabusLines', 'closures', 'pairs', 'attendance', 'unitResults', 'subjectExams', 'examAttempts'];
+  const tables = ['repeats', 'repeatAttempts', 'subjects', 'groups', 'staff', 'students', 'settings', 'syllabi', 'syllabusLines', 'closures', 'pairs', 'attendance', 'unitResults', 'subjectExams', 'examAttempts', 'finalResults'];
   const once = (call, need) => {
     s.spy.reset();
     assert.equal(call().ok, true);
@@ -270,8 +270,133 @@ test('repeat.enrol and repeat.candidates read every table once', () => {
     for (const t of need) assert.equal(s.spy.lists[t], 1, t);
   };
   once(() => s.call('repeat.candidates', { subjectId: s.sb1 }, s.t.dean), tables);
-  once(() => s.call('repeat.candidates', {}, s.t.dean), ['subjects', 'groups', 'staff', 'closures', 'syllabi', 'syllabusLines', 'settings']);
+  once(() => s.call('repeat.candidates', {}, s.t.dean), ['subjects', 'closures', 'finalResults', 'settings', 'repeats']);
   once(() => enrol({ studentId: s.ids.a3 }), tables);
   once(() => s.call('repeat.list', {}, s.t.dean), ['repeats', 'repeatAttempts', 'subjects', 'groups', 'staff', 'students', 'settings']);
   once(() => s.call('repeat.get', { repeatId: s.store.list('repeats')[0].id }, s.t.dean), ['repeats', 'repeatAttempts', 'settings']);
+});
+
+// ---- Task 5: the repeat course and the debts read the saved final results of all years
+import { SCHEME_KEYS } from '../core/scoring.js';
+import { applyYearUpgrade } from '../backend/yearUpgrade.js';
+
+// The first half of 2027-2028: the dates of the settings are written straight (the switch of the year is a later task); the subjects keep the year 2026.
+const newYear = (s) => {
+  s.switchSemester();
+  s.at('2027-08-25');
+  const put = (key, value) => {
+    const row = s.store.list('settings').find((r) => r.key === key);
+    s.store.update('settings', row.id, { value: typeof row.value === 'number' ? Number(value) : String(value) });
+  };
+  put('semesterStart', '2027-09-01'); put('semesterEnd', '2027-12-20'); put('semester', 1);
+};
+const enrolIn = (s, data = {}, token = s.t.dean) => s.call('repeat.enrol', {
+  subjectId: s.sb1, planSemester: 1, studentId: s.ids.a2, kind: 'full', orderNo: '41-с', orderDate: '2027-08-24', deadline: '2027-10-01', teacherId: s.ids.teacher2, ...data,
+}, token);
+const rowJson = (s, key) => JSON.stringify(s.store.list('finalResults').find((r) => r.studentId === s.ids[key]));
+const person = (s, key, token = s.t.dean) => s.call('dir.person', { table: 'students', id: s.ids[key] }, token).data;
+
+test('a new year: a subject of the last year is a candidate with its year; the repeat passes, the saved row and the debts of the others stay', () => {
+  const { s } = ready();
+  const savedA2 = rowJson(s, 'a2');
+  const savedA3 = rowJson(s, 'a3');
+  newYear(s);
+  assert.deepEqual(s.call('journal.list', {}, s.t.dean).data.subjects ?? [], []);   // the subject of the last year is out of every ordinary answer
+  const all = s.call('repeat.candidates', {}, s.t.dean).data.subjects;
+  assert.deepEqual(all.map((x) => [x.subjectId, x.year, x.halves, x.groupName, x.name, x.teacherName]), [[s.sb1, 2026, [1], '01-1', 'Информатика', 'Иванова Нургуль']]);
+  const c = s.call('repeat.candidates', { subjectId: s.sb1 }, s.t.dean).data;
+  assert.deepEqual([c.halves[0].planSemester, c.halves[0].year, c.halves[0].current], [1, 2026, false]);
+  assert.deepEqual(c.halves[0].students.map((x) => x.id).sort(), [s.a2, s.a3].sort());
+
+  // a3 owes (not admitted), a1 owes nothing; the cards of the debt say the year of the row
+  assert.deepEqual(person(s, 'a3').debts.map((d) => [d.state, d.year, d.planSemester, d.name, d.groupName]), [['notAdmitted', 2026, 1, 'Информатика', '01-1']]);
+  assert.deepEqual(person(s, 'a1').debts, []);
+  assert.equal(person(s, 'a2').debts.length, 1);
+
+  const made = enrolIn(s);
+  assert.equal(made.ok, true, JSON.stringify(made));
+  assert.equal(made.data.repeat.subject.year, 2026);
+  const id = made.data.repeat.id;
+  assert.equal(person(s, 'a2').debts[0].repeat, 'open');
+  // the repeat teacher works; the old teacher of the subject does not open the card
+  assert.equal(s.call('repeat.get', { repeatId: id }, s.t.teacher1).error.code, 'forbidden');
+  assert.deepEqual(s.call('repeat.list', {}, s.t.teacher1).data.repeats, []);
+  assert.deepEqual(s.call('repeat.list', {}, s.t.teacher2).data.repeats.map((r) => [r.id, r.year]), [[id, 2026]]);
+  assert.equal(s.call('repeat.saveWorks', { repeatId: id, works: 45, note: 'Реферат' }, s.t.teacher2).ok, true);
+  assert.equal(s.call('repeat.saveAttempt', { repeatId: id, date: '2027-08-25', outcome: 'score', score: 35, commission: '' }, s.t.teacher2).ok, true);
+  const closed = s.call('repeat.close', { repeatId: id }, s.t.teacher2);
+  assert.equal(closed.ok, true, JSON.stringify(closed));
+  assert.deepEqual([closed.data.repeat.status, closed.data.repeat.result.total, closed.data.repeat.result.word], ['passed', 80, 'good']);
+
+  assert.equal(rowJson(s, 'a2'), savedA2);                         // the saved result of the closing day is the same, byte for byte
+  assert.equal(rowJson(s, 'a3'), savedA3);
+  const a2 = person(s, 'a2');
+  assert.deepEqual(a2.debts, []);
+  assert.deepEqual(a2.repeats.map((r) => [r.status, r.total, r.word, r.year]), [['passed', 80, 'good', 2026]]);
+  assert.equal(s.call('student.grades', {}, s.t.a2).data.repeats[0].year, 2026);
+  assert.equal(person(s, 'a3').debts.length, 1);
+});
+
+test('"admitted, no exam": not offered in the current half, offered and a debt after the half is past', () => {
+  const s = setup();
+  s.at('2026-12-21');
+  s.allUnits();
+  s.examHead();
+  s.examRow(s.a1, { score: 35 });
+  s.closeFinal();                                        // a2 is admitted and has no exam result
+  s.at('2026-12-21');
+  assert.equal(rowJson(s, 'a2') !== undefined, true);
+  const enrol = (data = {}) => s.call('repeat.enrol', { subjectId: s.sb1, planSemester: 1, studentId: s.ids.a2, kind: 'full', orderNo: '41-с', orderDate: '2026-12-20', deadline: '2027-02-01', teacherId: s.ids.teacher1, ...data }, s.t.dean);
+  assert.equal(JSON.parse(s.store.list('finalResults').find((r) => r.studentId === s.ids.a2).units).length > 0, true);
+  assert.deepEqual(s.call('repeat.candidates', { subjectId: s.sb1 }, s.t.dean).data.halves[0].students.map((x) => x.id), [s.a3]);
+  assert.deepEqual(enrol().error.fields, [{ field: 'studentId', code: 'not_failed' }]);
+  assert.equal(person(s, 'a2').debts.length, 0);
+  s.switchSemester();
+  const cand = s.call('repeat.candidates', { subjectId: s.sb1 }, s.t.dean).data.halves[0].students.find((x) => x.id === s.a2);
+  assert.deepEqual([cand.prev.status, cand.blocked], ['none', null]);
+  assert.deepEqual(person(s, 'a2').debts.map((d) => [d.state, d.total]), [['noExam', null]]);
+  const r = enrol({ orderDate: '2027-01-11', deadline: '2027-03-01' });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.data.repeat.prev.status, 'none');
+});
+
+test('a newcomer of a closed sheet is no candidate, has no debt and cannot be enrolled', () => {
+  const { s } = ready();
+  const joined = s.store.insert('students', { fullName: 'Новенький Тимур', groupId: s.g1, cardNo: 'N1', passwordHash: '', lang: 'ky', mustChangePassword: false, active: true }).id;
+  newYear(s);
+  assert.equal(s.call('repeat.candidates', { subjectId: s.sb1 }, s.t.dean).data.halves[0].students.some((x) => x.id === joined), false);
+  assert.deepEqual(s.call('dir.person', { table: 'students', id: joined }, s.t.dean).data.debts, []);
+  assert.deepEqual(enrolIn(s, { studentId: joined }).error.fields, [{ field: 'studentId', code: 'bad_ref' }]);
+});
+
+test('a closed card keeps its result when the thresholds change; reopening clears it; the upgrade fills a card closed before it', () => {
+  const { s } = ready();
+  newYear(s);
+  const id = enrolIn(s).data.repeat.id;
+  s.call('repeat.saveWorks', { repeatId: id, works: 45, note: 'Реферат' }, s.t.teacher2);
+  s.call('repeat.saveAttempt', { repeatId: id, date: '2027-08-25', outcome: 'score', score: 35, commission: '' }, s.t.teacher2);
+  assert.equal(s.call('repeat.close', { repeatId: id }, s.t.teacher2).ok, true);
+  const card = () => s.store.list('repeats').find((c) => c.id === id);
+  assert.deepEqual([card().finalSemester, card().finalStatus, card().finalExam, card().finalTotal, card().finalWord, card().finalAt === card().closedAt], [45, 'done', 35, 80, 'good', true]);
+  const view = () => s.call('repeat.get', { repeatId: id }, s.t.dean).data.repeat.result;
+  s.store.insert('settings', { key: SCHEME_KEYS.good, value: '85' });          // after the closing: 80 would only be "fair"
+  assert.deepEqual([view().total, view().word], [80, 'good']);
+  assert.equal(s.call('repeat.list', {}, s.t.dean).data.repeats[0].word, 'good');
+  assert.equal(s.call('dir.person', { table: 'students', id: s.a2 }, s.t.dean).data.repeats[0].word, 'good');
+
+  assert.equal(s.call('repeat.reopen', { repeatId: id, reason: 'ошибка в баллах' }, s.t.admin).ok, true);
+  assert.deepEqual([card().finalSemester, card().finalStatus, card().finalExam, card().finalTotal, card().finalWord, card().finalAt], [null, '', null, null, '', '']);
+  assert.equal(view().word, 'fair');                     // counted again by the present thresholds
+  assert.equal(s.call('repeat.close', { repeatId: id }, s.t.teacher2).ok, true);
+  assert.deepEqual([card().finalTotal, card().finalWord], [80, 'fair']);
+
+  // a card closed by an older version: no result on it; the upgrade writes the result of today's rules once
+  s.store.update('repeats', id, { finalSemester: null, finalStatus: '', finalExam: null, finalTotal: null, finalWord: '', finalAt: '' });
+  s.store.insert('settings', { key: SCHEME_KEYS.fair, value: '82' });          // now 80 is a fail
+  const run = applyYearUpgrade(s.store, s.platform);
+  assert.equal(run.repeats, 1);
+  assert.deepEqual([card().finalTotal, card().finalWord, card().finalAt === card().closedAt], [80, 'fail', true]);
+  const snap = JSON.stringify(s.snapshot());
+  assert.equal(applyYearUpgrade(s.store, s.platform).repeats, 0);
+  assert.equal(JSON.stringify(s.snapshot()), snap);
 });

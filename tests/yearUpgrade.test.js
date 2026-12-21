@@ -84,3 +84,21 @@ test('the same on SQLite and in memory', () => {
   assert.deepEqual(applyYearUpgrade(sql, s.platform), { subjects: 0, finals: 0, refreshed: 0, repeats: 0 });
   db.close();
 });
+
+test('step 4: a closed card of the repeat course gets the result of its attempts; an open or a cancelled card and a card with a result are left alone', () => {
+  const s = raw();
+  applyYearUpgrade(s.store, s.platform);
+  const closed = s.repeatCard({ status: 'failed', works: 45, closedBy: s.ids.dean, closedAt: '2027-01-20 10:00:00' });
+  s.repeatTry(closed, { score: 10 });
+  const open = s.repeatCard({ studentId: s.a3 });
+  const cancelled = s.repeatCard({ studentId: s.a1, status: 'cancelled', closedAt: '2027-01-21 10:00:00' });
+  const kept = s.repeatCard({ studentId: s.a3, status: 'passed', works: 50, closedAt: '2027-01-22 10:00:00', finalAt: '2027-01-22 10:00:00', finalSemester: 50, finalStatus: 'done', finalExam: 35, finalTotal: 85, finalWord: 'good' });
+  const card = (id) => s.store.list('repeats').find((c) => c.id === id);
+  const result = applyYearUpgrade(s.store, s.platform);
+  assert.equal(result.repeats, 1);
+  assert.deepEqual([card(closed).finalSemester, card(closed).finalStatus, card(closed).finalExam, card(closed).finalTotal, card(closed).finalWord, card(closed).finalAt], [45, 'done', 10, 55, 'fail', '2027-01-20 10:00:00']);
+  assert.equal(card(open).finalAt === undefined || card(open).finalAt === '' || card(open).finalAt === null, true);
+  assert.equal(card(cancelled).finalWord === '' || card(cancelled).finalWord === undefined, true);
+  assert.equal(card(kept).finalTotal, 85);
+  assert.equal(applyYearUpgrade(s.store, s.platform).repeats, 0);
+});

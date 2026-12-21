@@ -9,14 +9,15 @@ import { compareNames } from '../core/names.js';
 import { checkReason } from '../core/journal.js';
 import { liveAttempts } from '../core/exam.js';
 import {
-  checkOrder, closeState, enrolProblem, isMain, isOverdue, prevOf, repeatResult, snapshotOf, suggestKind,
+  cardResult, checkOrder, closeState, enrolProblem, isMain, isOverdue, prevOf, snapshotOf, suggestKind,
 } from '../core/repeat.js';
 import { viewerOf } from './journalData.js';
 import { readLedgerRows } from './ledgerData.js';
 import { halfResults, halvesOf } from './repeatSnapshot.js';
+import { savedFinal } from './savedFinals.js';
 
-export const REPEAT_TABLES = ['repeats', 'repeatAttempts', 'subjects', 'groups', 'staff', 'students', 'settings'];
-const CANDIDATE_TABLES = ['subjects', 'groups', 'staff', 'closures', 'syllabi', 'syllabusLines', 'settings', 'repeats'];
+export const REPEAT_TABLES = ['repeats', 'repeatAttempts', 'subjects', 'groups', 'staff', 'students', 'settings', 'finalResults'];
+const CANDIDATE_TABLES = ['subjects', 'closures', 'finalResults', 'settings', 'repeats'];
 
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const invalid = (fields) => new AppError('invalid', { fields });
@@ -53,8 +54,20 @@ export function shownCard(cards, studentId, subjectId, planSemester) {
 
 const hasResults = (card, attempts) => Number.isInteger(card.works) || attempts.length > 0;
 
-function resultOf(rows, card, attempts) {
-  return repeatResult({ card, attempts, scheme: readScheme(rows.settings), split: readSplit(rows.settings) });
+// The year of the closing of a card: of the saved final row of the student in the half, else of the subject (null when it has none).
+// -> (card, subject) => year | null; the rows are indexed once.
+export function yearOfCards(rows) {
+  const best = new Map();
+  for (const r of rows.finalResults || []) {
+    const key = r.subjectId + '\n' + r.studentId + '\n' + (r.planSemester ?? '');
+    const prev = best.get(key);
+    if (!prev || (cmp(r.savedAt || '', prev.savedAt || '') || cmp(r.id, prev.id)) > 0) best.set(key, r);
+  }
+  return (card, subject) => {
+    const row = best.get(card.subjectId + '\n' + card.studentId + '\n' + (card.planSemester ?? ''));
+    if (row && Number.isInteger(row.year)) return row.year;
+    return subject && Number.isInteger(subject.year) ? subject.year : null;
+  };
 }
 
 // 'repeat' of the response: the whole card.
@@ -66,7 +79,7 @@ export function cardView(rows, platform, card, user) {
   const subject = rows.subjects.find((s) => s.id === card.subjectId) || { id: card.subjectId, name: '', groupId: '' };
   const group = rows.groups.find((g) => g.id === subject.groupId);
   const attempts = attemptsOfCard(rows, card);
-  const result = repeatResult({ card, attempts, scheme, split });
+  const result = cardResult({ card, attempts, scheme, split });
   const close = closeState({ card, result });
   const open = card.status === 'open';
   const overdue = isOverdue(card, today);
@@ -75,7 +88,7 @@ export function cardView(rows, platform, card, user) {
   return {
     id: card.id, today, status: card.status, kind: card.kind, overdue, collegeName: readExtra(rows.settings).collegeName,
     student: { id: card.studentId, fullName: nameOf(rows.students, card.studentId), groupName: group ? group.name : '', course: group && Number.isInteger(group.course) ? group.course : null },
-    subject: { id: subject.id, name: subject.name, planSemester: card.planSemester },
+    subject: { id: subject.id, name: subject.name, planSemester: card.planSemester, year: yearOfCards(rows)(card, subject) },
     teacher: { id: card.teacherId, fullName: nameOf(rows.staff, card.teacherId) },
     order: { no: card.orderNo, date: card.orderDate }, deadline: card.deadline,
     prev: { ...prev, fromRepeat: card.prevRepeatId !== '' && card.prevRepeatId !== undefined && card.prevRepeatId !== null },
@@ -101,7 +114,7 @@ export function cardView(rows, platform, card, user) {
 
 // The mark beside the total of the ledger and of "Оценки": only the kind, the state and the total of the repeat.
 export function repeatMark(card, attempts, scheme, split) {
-  const result = repeatResult({ card, attempts, scheme, split });
+  const result = cardResult({ card, attempts, scheme, split });
   return { kind: card.kind, status: card.status, total: result.total, word: result.word, main: isMain(card) };
 }
 
@@ -115,15 +128,16 @@ export function studentRepeats(rows, platform, studentId, subjects = rows.subjec
     if (!byCard.has(a.repeatId)) byCard.set(a.repeatId, []);
     byCard.get(a.repeatId).push(a);
   }
+  const yearOf = yearOfCards(rows);
   const mine = (rows.repeats || []).filter((c) => c.studentId === studentId && c.status !== 'cancelled')
     .sort((a, b) => cmp(b.createdAt || '', a.createdAt || '') || cmp(b.id, a.id));
   return mine.map((card) => {
     const attempts = liveAttempts(byCard.get(card.id) || []);
-    const result = repeatResult({ card, attempts, scheme, split });
+    const result = cardResult({ card, attempts, scheme, split });
     const subject = subjects.find((s) => s.id === card.subjectId) || { name: '' };
     const prev = prevOf(card);
     return {
-      subjectId: card.subjectId, subjectName: subject.name, planSemester: card.planSemester, kind: card.kind, orderNo: card.orderNo, orderDate: card.orderDate,
+      subjectId: card.subjectId, subjectName: subject.name, planSemester: card.planSemester, year: yearOf(card, subject), kind: card.kind, orderNo: card.orderNo, orderDate: card.orderDate,
       deadline: card.deadline, overdue: isOverdue(card, today), status: card.status, teacherName: nameOf(rows.staff, card.teacherId),
       works: { value: Number.isInteger(card.works) ? card.works : null, note: card.worksNote || '', max: split.semester },
       attempts: attempts.map((a) => ({ no: a.no, date: a.date, outcome: a.outcome, score: a.score })),
@@ -156,13 +170,14 @@ export function repeatList(store, platform, user) {
     if (!byCard.has(a.repeatId)) byCard.set(a.repeatId, []);
     byCard.get(a.repeatId).push(a);
   }
+  const yearOf = yearOfCards(rows);
   const list = rows.repeats.filter((c) => mayRead(viewer, c)).map((c) => {
     const subject = rows.subjects.find((s) => s.id === c.subjectId) || { name: '', groupId: '' };
     const group = rows.groups.find((g) => g.id === subject.groupId);
-    const result = repeatResult({ card: c, attempts: liveAttempts(byCard.get(c.id) || []), scheme, split });
+    const result = cardResult({ card: c, attempts: liveAttempts(byCard.get(c.id) || []), scheme, split });
     return {
       id: c.id, studentName: nameOf(rows.students, c.studentId), groupName: group ? group.name : '', subjectId: c.subjectId, subjectName: subject.name,
-      planSemester: c.planSemester, kind: c.kind, orderNo: c.orderNo, orderDate: c.orderDate, deadline: c.deadline, overdue: isOverdue(c, today),
+      planSemester: c.planSemester, year: yearOf(c, subject), kind: c.kind, orderNo: c.orderNo, orderDate: c.orderDate, deadline: c.deadline, overdue: isOverdue(c, today),
       teacherName: nameOf(rows.staff, c.teacherId), own: c.teacherId === user.id, status: c.status, total: result.total, word: result.word, tries: result.tries,
     };
   });
@@ -204,7 +219,7 @@ function previousOf(rows, row, subjectId, planSemester, scheme, split) {
   const last = lastClosedCard(cards);
   if (last && last.status === 'failed') {
     const attempts = attemptsOfCard(rows, last);
-    const res = repeatResult({ card: last, attempts, scheme, split });
+    const res = cardResult({ card: last, attempts, scheme, split });
     const snap = snapshotOf({ ...res, attempts });
     return { snap, prev: prevOf(snap), fromRepeat: true, prevRepeatId: last.id, tries: res.tries, next: res.next, cards };
   }
@@ -227,10 +242,15 @@ export function repeatCandidates(store, platform, data, user) {
     for (const subject of rows.subjects) {
       const halves = halvesOf(rows, subject);
       if (halves.length === 0) continue;
-      const group = rows.groups.find((g) => g.id === subject.groupId);
-      subjects.push({ subjectId: subject.id, name: subject.name, groupName: group ? group.name : '', teacherName: nameOf(rows.staff, subject.teacherId), halves: halves.map((h) => h.planSemester) });
+      // the words of the closing day, of the last half that has them
+      const last = halves[halves.length - 1];
+      const words = savedFinal(rows, subject.id, last.planSemester).byStudent.values().next().value;
+      const year = halves.map((h) => h.year).filter((y) => y !== null).reduce((max, y) => (max === null || y > max ? y : max), null);
+      subjects.push({
+        subjectId: subject.id, name: words.disciplineName, groupName: words.groupName, teacherName: words.teacherName, year, halves: halves.map((h) => h.planSemester),
+      });
     }
-    subjects.sort((a, b) => compareNames(a.groupName, b.groupName) || compareNames(a.name, b.name) || cmp(a.subjectId, b.subjectId));
+    subjects.sort((a, b) => ((b.year ?? -Infinity) - (a.year ?? -Infinity) || 0) || compareNames(a.groupName, b.groupName) || compareNames(a.name, b.name) || cmp(a.subjectId, b.subjectId));
     return { subjects };
   }
   const rows = readAll(store, platform);
@@ -240,10 +260,10 @@ export function repeatCandidates(store, platform, data, user) {
   const group = rows.groups.find((g) => g.id === subject.groupId);
   const halves = halvesOf(rows, subject).map((h) => {
     const students = [];
-    for (const row of halfResults(rows, platform, subject, h.planSemester, user).students) {
+    for (const row of halfResults(rows, subject, h.planSemester).students) {
       const info = previousOf(rows, row, subject.id, h.planSemester, scheme, split);
       const blocked = info.cards.some((c) => c.status === 'open');
-      if (!blocked && enrolProblem({ prev: info.prev, kind: 'full', cards: info.cards, fromRepeat: info.fromRepeat })) continue;
+      if (!blocked && enrolProblem({ prev: info.prev, kind: 'full', cards: info.cards, fromRepeat: info.fromRepeat, past: !h.current })) continue;
       const p = info.prev;
       students.push({
         id: row.id, fullName: row.fullName,
@@ -251,7 +271,7 @@ export function repeatCandidates(store, platform, data, user) {
         suggest: suggestKind(p), blocked: blocked ? 'has_open' : null,
       });
     }
-    return { planSemester: h.planSemester, current: h.current, students };
+    return { planSemester: h.planSemester, year: h.year, current: h.current, students };
   });
   const teachers = rows.staff.filter((t) => teacherOf(rows, t.id)).map((t) => ({ id: t.id, fullName: t.fullName }))
     .sort((a, b) => compareNames(a.fullName, b.fullName) || cmp(a.id, b.id));
@@ -272,7 +292,7 @@ export function enrol(store, platform, data, user) {
   const subject = findSubject(rows, data.subjectId);
   const half = halvesOf(rows, subject).find((h) => h.planSemester === data.planSemester);
   if (!half) throw invalid([{ field: 'planSemester', code: 'final_open' }]);
-  const row = halfResults(rows, platform, subject, half.planSemester, user).students.find((s) => s.id === data.studentId);
+  const row = halfResults(rows, subject, half.planSemester).students.find((s) => s.id === data.studentId);
   if (!row) throw invalid([{ field: 'studentId', code: 'bad_ref' }]);
 
   const scheme = readScheme(rows.settings);
@@ -280,7 +300,7 @@ export function enrol(store, platform, data, user) {
   const today = localDate(platform.now());
   const info = previousOf(rows, row, subject.id, half.planSemester, scheme, split);
   const problems = [];
-  const problem = enrolProblem({ prev: info.prev, kind: data.kind, cards: info.cards, fromRepeat: info.fromRepeat });
+  const problem = enrolProblem({ prev: info.prev, kind: data.kind, cards: info.cards, fromRepeat: info.fromRepeat, past: !half.current });
   if (problem) problems.push(problem);
   const order = checkOrder(data, { today });
   problems.push(...order.problems);

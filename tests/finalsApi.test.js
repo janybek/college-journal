@@ -83,6 +83,10 @@ test('a retake is written into the row of the student; the thresholds of the day
   assert.deepEqual([a2.semester, a2.exam, a2.total, a2.word, a2.status], [38, 30, 68, 'fair', 'done']);
   assert.equal(a2.attempts, '1|2026-12-15|20;2|2027-01-12|30');
   assert.equal(rowOf(s, 'a1').total, 82);
+  // the ledger shows the same: the retake moves the total, and a student who passed has no next try; the thresholds of the day decide the word
+  const l = live(s, 'a2');
+  assert.deepEqual([l.total, l.word, l.status, l.next], [68, 'fair', 'done', null]);
+  assert.deepEqual([live(s, 'a1').total, live(s, 'a1').next], [82, null]);
 });
 
 test('a failed insert of the rows leaves no closure (SQLite)', () => {
@@ -300,7 +304,11 @@ test('the numbers of a closed sheet stay when the thresholds, the syllabus, the 
     thresholds: (s) => { for (const [k, v] of [['scheme.fair', '90'], ['split.admission', '60']]) s.store.insert('settings', { key: k, value: v }); },
     syllabus: (s) => s.store.insert('topics', { syllabusId: s.syllabusId, order: 9, unit: 3, lessonKind: 'lecture', name: 'Новая тема', hours: 2 }),
     teacher: (s) => s.store.update('subjects', s.sb1, { teacherId: s.ids.teacher2 }),
-    names: (s) => { s.store.update('groups', s.g1, { name: '09-9', course: 3 }); },
+    names: (s) => {
+      s.store.update('groups', s.g1, { name: '09-9', course: 3 });
+      s.store.update('subjects', s.sb1, { name: 'Информатика-2' });
+      s.store.update('students', s.a1, { fullName: 'Асанов Айдар Исправленный' });
+    },
     mark: (s) => s.store.update('attendance', s.store.list('attendance').find((r) => r.studentId === s.a2 && r.pairId === s.p0901).id, { status: 'present' }),
   };
   for (const [name, act] of Object.entries(change)) {
@@ -310,18 +318,31 @@ test('the numbers of a closed sheet stay when the thresholds, the syllabus, the 
       s.store.insert('settings', { key: SCHEME_KEYS.fair, value: '90' });
       s.store.insert('settings', { key: SCHEME_KEYS.good, value: '95' });
     }
-    const strip = name === 'mark' ? ['attendance', 'pairs', 'outside', 'attended', 'absent', 'percent', 'marked'] : name === 'teacher' ? ['teacherName'] : [];
+    const strip = name === 'mark' ? ['attendance', 'pairs', 'outside', 'attended', 'absent', 'percent', 'marked'] : [];
     const before = seen(s, strip);
     if (name !== 'thresholds') act(s);
     const after = seen(s, strip);
     if (name === 'names') {
-      // the words of the day stay: the sheet and the card keep the old group and course
+      // the words of the day stay: the sheet, the card and the cabinet keep the old discipline, group, course and teacher; the name of the student is the present one
       assert.deepEqual(after.ledger.subject, before.ledger.subject);
-      after.progress = before.progress; after.person = before.person; after.grades = before.grades;
+      for (const key of ['person', 'grades']) assert.equal(JSON.stringify(after[key]).includes('Информатика-2'), false, key);
+      assert.deepEqual(after.person.subjects.map((x) => [x.name, x.teacherName]), [['Информатика', 'Иванова Нургуль']]);
+      assert.deepEqual(after.grades.subjects.map((x) => [x.name, x.teacherName]), [['Информатика', 'Иванова Нургуль']]);
+      assert.equal(after.person.student.fullName, 'Асанов Айдар Исправленный');
+      assert.equal(after.ledger.students.find((x) => x.id === s.a1).fullName, 'Асанов Айдар Исправленный');
+      after.ledger.students.find((x) => x.id === s.a1).fullName = before.ledger.students.find((x) => x.id === s.a1).fullName;
+      // the group of the student himself is the present one (the card shows where he is now)
+      assert.equal(after.person.student.groupName, '09-9');
+      after.person.student.fullName = before.person.student.fullName;
+      after.person.student.groupName = before.person.student.groupName;
+      assert.deepEqual(after.progress, before.progress);
+      assert.deepEqual(after.person, before.person);
+      assert.deepEqual(after.grades, before.grades);
     }
     assert.deepEqual(after.ledger, before.ledger, name);
     assert.deepEqual(after.grades.subjects, before.grades.subjects, name);
     if (name !== 'names') { assert.deepEqual(after.progress.subjects, before.progress.subjects, name); assert.deepEqual(after.person.subjects, before.person.subjects, name); }
+    if (name === 'teacher') assert.equal(after.person.subjects[0].teacherName, 'Иванова Нургуль');
   }
 });
 
