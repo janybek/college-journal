@@ -195,6 +195,7 @@ test('home.office: with only subjects of the last year the steps Subjects and We
 test('the wrapper reads settings and subjects once; no read of settings when no subject has a year; a write drops the memory', () => {
   const s = setup();
   const counts = {};
+  s.store.updateMany('subjects', s.store.list('subjects').map((x) => ({ id: x.id, patch: { year: null } })));      // before the dates the subjects have no year
   const counting = { ...s.store, list: (name) => { counts[name] = (counts[name] || 0) + 1; return s.store.list(name); } };
   const view = yearView(counting);
   view.list('subjects'); view.list('pairs'); view.list('weekTemplate'); view.every('assignments'); view.list('subjects');

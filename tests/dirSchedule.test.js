@@ -68,7 +68,7 @@ test('directories read only the sheets they need, each once', () => {
   call('dir.save', { table: 'groups', row: { name: '09-9', course: 3 } }, dean);
   assert.deepEqual(reads, ['groups']);
   call('dir.save', { table: 'subjects', row: { id: sb[1], name: 'Анатомия' } }, dean);
-  assert.deepEqual([...reads].sort(), ['disciplines', 'groups', 'pairs', 'staff', 'subjects', 'weekTemplate']);
+  assert.deepEqual([...reads].sort(), ['disciplines', 'groups', 'pairs', 'settings', 'staff', 'subjects', 'weekTemplate']);
   call('dir.remove', { table: 'rooms', id: r[1] }, dean);
   assert.equal(reads.includes('students'), false);
   assert.equal(new Set(reads).size, reads.length);

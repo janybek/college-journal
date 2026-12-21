@@ -11,6 +11,7 @@ const rowOf = (s, key) => rowsOf(s).find((r) => r.studentId === s.ids[key]);
 const live = (s, key) => s.call('ledger.get', { subjectId: s.sb1 }, s.t.dean).data.ledger.students.find((x) => x.id === s.ids[key]);
 const raw = () => {
   const s = setup();
+  s.store.updateMany('subjects', s.store.list('subjects').map((x) => ({ id: x.id, patch: { year: null } })));      // as a base before the year: the upgrade gives it
   s.allUnits();
   s.examHead();
   s.examRow(s.a1, { score: 35 });

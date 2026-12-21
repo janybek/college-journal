@@ -120,7 +120,7 @@ for (const [label, settings] of [['default numbers', []], ['50 / 50 / 25', NUMBE
       .map((s) => ({ ...s })).sort((a, b) => a.id.localeCompare(b.id));
     const before = numbers();
     assert.equal(before.length, 22);
-    const saved = call('settings.save', { settings: { semesterStart: '2027-01-11', semesterEnd: '2027-05-30', holidays: [], bells: DEFAULT_BELLS, semester: 2 }, extra: { examStart: '2027-05-24', examEnd: '2027-05-30', collegeName: 'Учебный колледж (стенд)' } }, 'dean');
+    const saved = call('settings.save', { settings: { semesterStart: '2027-01-11', semesterEnd: '2027-05-30', holidays: [], bells: DEFAULT_BELLS, semester: 2 }, confirm: true, extra: { examStart: '2027-05-24', examEnd: '2027-05-30', collegeName: 'Учебный колледж (стенд)' } }, 'dean');
     assert.equal(saved.ok, true, JSON.stringify(saved.error));
     assert.deepEqual(numbers(), before);
     assert.equal(call('repeat.list', {}, 'dean').data.repeats.length, 4);

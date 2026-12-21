@@ -49,7 +49,7 @@ test('startDraft: an empty draft; a second click gives the same one and writes n
   const [row] = store.list('syllabi');
   assert.deepEqual([first.created, row.id, row.status, row.version, row.disciplineId, row.teacherId, row.semester, row.planSemester, row.course, row.editedBy, row.manualOrder],
     [true, first.syllabusId, 'draft', 1, ds1, staff.teacher1, 1, 1, 1, staff.teacher1, false]);
-  assert.deepEqual([lists, writes], [{ subjects: 1, groups: 1, syllabi: 1, syllabusLines: 1 }, { 'insertMany:syllabusLines': 1, 'insertMany:syllabi': 1 }]);
+  assert.deepEqual([lists, writes], [{ subjects: 1, groups: 1, syllabi: 1, syllabusLines: 1, settings: 1 }, { 'insertMany:syllabusLines': 1, 'insertMany:syllabi': 1 }]);
   reset();
   assert.deepEqual([call('syllabus.startDraft', { subjectId: sb1, semester: 1 }, teacher1).data, writes, store.list('syllabi').length], [{ syllabusId: row.id, created: false }, {}, 1]);
   // у другой группы того же преподавателя — та же версия; у второй половины года — своя
@@ -264,13 +264,13 @@ test('speed: a section reads only its own sheets, each once; the form reads ever
     const answer = save(syllabusId, section, changed[section], teacher1);
     assert.equal(answer.ok, true, section + ' ' + JSON.stringify(answer));
     assert.equal(answer.data.lessons === null, !['plan', 'order'].includes(section), section);
-    assert.deepEqual(lists, { syllabi: 1, subjects: 1, syllabusLines: 1, ...own }, section);
+    assert.deepEqual(lists, { syllabi: 1, subjects: 1, syllabusLines: 1, settings: 1, ...own }, section);
     assert.deepEqual([calls.get, calls.insert || 0, calls.update || 0, calls.remove || 0], [1, 0, 0, 0], section);
     assert.equal(Object.values(writes).every((n) => n === 1) && writes['updateMany:syllabi'] === 1, true, section);
   }
   reset();
   call('syllabus.form', { syllabusId }, teacher1);
-  assert.deepEqual([lists, writes], [{ subjects: 1, staff: 1, groups: 1, syllabi: 1, syllabusLines: 1, topics: 1, units: 1, outcomes: 1, selfWork: 1, literature: 1, software: 1, grading: 1, rules: 1, pairs: 1 }, {}]);
+  assert.deepEqual([lists, writes], [{ subjects: 1, staff: 1, groups: 1, syllabi: 1, syllabusLines: 1, topics: 1, units: 1, outcomes: 1, selfWork: 1, literature: 1, software: 1, grading: 1, rules: 1, pairs: 1, settings: 1 }, {}]);
 });
 
 test('saveSection: the answer carries the section, the order of lessons, the flag and the date', () => {

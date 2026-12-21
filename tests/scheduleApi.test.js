@@ -176,17 +176,18 @@ test('semester: only topics of the current semester are laid, switching moves th
   assert.equal(settings().semester, 1);
 
   store.update('pairs', mine()[0].id, { status: 'closed' });
-  assert.equal(call('settings.save', { settings: { ...S, semester: 2 } }, dean).data.settings.semester, 2);
+  assert.equal(call('settings.save', { settings: { ...S, semester: 2 }, confirm: true }, dean).data.settings.semester, 2);
   assert.deepEqual(mine().map(p => p.topicId), [topic1, b1]);
   assert.deepEqual([settings().semester, withoutTopic()], [2, 0]);
   assert.equal(call('settings.save', { settings: S }, dean).data.settings.semester, 2);
   assert.deepEqual(mine().map(p => p.topicId), [topic1, b1]);
-  call('settings.save', { settings: { ...S, semester: 1 } }, dean);
+  assert.equal(call('settings.save', { settings: { ...S, semester: 1 } }, dean).error.code, 'past_half');      // by hand: the half that passed
+  assert.equal(call('settings.restoreHalf', {}, dean).ok, true);                                              // by the button
   assert.deepEqual(mine().map(p => p.topicId), [topic1, topic2]);
 
   state.now = Date.UTC(2026, 8, 12, 6);
   const dean12 = call('auth.login', { login: 'dean', password: 'secret12' }).data.token;
-  assert.equal(call('settings.save', { settings: { semesterStart: '2026-09-14', semesterEnd: '2026-09-25', holidays: [], bells: DEFAULT_BELLS, semester: 2 } }, dean12).ok, true);
+  assert.equal(call('settings.save', { settings: { semesterStart: '2026-09-14', semesterEnd: '2026-09-25', holidays: [], bells: DEFAULT_BELLS, semester: 2 }, confirm: true }, dean12).ok, true);
   assert.equal(call('schedule.generate', {}, dean12).data.inserted, 6);
   assert.deepEqual(mine().map(p => [p.date, p.topicId]), [['2026-09-01', topic1], ['2026-09-08', topic2],
     ['2026-09-14', b1], ['2026-09-15', b2], ['2026-09-21', ''], ['2026-09-22', '']]);
