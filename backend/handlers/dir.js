@@ -165,8 +165,9 @@ function remove(data, ctx, user) {
   const row = rows.find((r) => r.id === data.id);
   if (!row) throw new AppError('not_found');
   // This request sees every year (a blocker of any year counts), but a subject of another year and its template line are not removed.
-  if ((table === 'subjects' && yearView(store).hides({ id: row.id })) || (table === 'weekTemplate' && yearView(store).hides({ subjectId: row.subjectId }))) {
-    throw new AppError('past_year');
+  if (table === 'subjects' || table === 'weekTemplate') {
+    const view = yearView(store, table === 'subjects' ? { subjects: rows } : {});
+    if (view.hides({ subjectId: table === 'subjects' ? row.id : row.subjectId })) throw new AppError('past_year');
   }
   if (usedBy(read, table, row.id)) throw new AppError('in_use');
   if (table === 'staff' && isActiveAdmin(row) && !rows.some((s) => s.id !== row.id && isActiveAdmin(s))) {

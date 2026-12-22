@@ -189,3 +189,22 @@ test('journal.log is the only reading of the log: a teacher of a past subject on
   const answer = s.call('journal.log', { subjectId: old.sbOld }, s.t.teacher2);
   assert.equal(answer.error?.code, 'forbidden');
 });
+
+test('dir.save by the row id of a past subject answers past_year; nothing is written', () => {
+  const { s, old } = world();
+  const before = s.snapshot();
+  const row = s.store.get('subjects', old.sbOld);
+  assert.equal(s.call('dir.save', { table: 'subjects', row }, s.t.dean).error?.code, 'past_year');
+  for (const id of [[old.sbOld], ` ${old.sbOld} `, 1]) assert.notEqual(s.call('dir.save', { table: 'subjects', row: { ...row, id } }, s.t.dean).error?.code, 'past_year', String(id));
+  assert.deepEqual(s.snapshot(), before);
+});
+
+test('dir.remove of a current subject reads the subjects once and no sheet twice', () => {
+  const { s } = world();
+  const free = s.store.insert('subjects', { name: 'Анатомия', disciplineId: s.ds2, groupId: s.g1, teacherId: s.ids.teacher2, scheme: 'A' }).id;
+  s.spy.reset();
+  assert.equal(s.call('dir.remove', { table: 'subjects', id: free }, s.t.dean).ok, true);
+  assert.equal(s.spy.lists.subjects, 1);
+  assert.equal(s.spy.gets.subjects, undefined);
+  for (const [table, n] of Object.entries(s.spy.lists)) assert.equal(n, 1, table);
+});

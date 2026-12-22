@@ -22,21 +22,23 @@ export const bishkek = (date, time = '12:00') => Date.parse(`${date}T${time.leng
 // A device number of the tests: 32 hex digits of one character.
 export const dev = (n) => String(n).repeat(32);
 
-// A spy over the store: lists[table] counts `list`, writes['method:table'] the batch and single writes. reset() clears them in place.
+// A spy over the store: lists[table] counts `list`, gets[table] counts `get`, writes['method:table'] the batch and single writes. reset() clears them in place.
 function spyOn(store) {
   const lists = {};
   const writes = {};
+  const gets = {};
   const spy = {};
   for (const name of Object.keys(store)) {
     if (name === 'transaction') { spy[name] = store[name]; continue; }
     spy[name] = (...args) => {
       if (name === 'list') lists[args[0]] = (lists[args[0]] || 0) + 1;
+      if (name === 'get') gets[args[0]] = (gets[args[0]] || 0) + 1;
       if (['insert', 'insertMany', 'update', 'updateMany', 'remove', 'removeMany'].includes(name)) writes[`${name}:${args[0]}`] = (writes[`${name}:${args[0]}`] || 0) + 1;
       return store[name](...args);
     };
   }
-  const reset = () => { for (const bag of [lists, writes]) for (const k of Object.keys(bag)) delete bag[k]; };
-  return { spy, lists, writes, reset };
+  const reset = () => { for (const bag of [lists, writes, gets]) for (const k of Object.keys(bag)) delete bag[k]; };
+  return { spy, lists, writes, gets, reset };
 }
 
 export function setup({ makeStore = (schema, platform) => createMemoryStore(schema, platform), files = createMemoryFiles() } = {}) {
@@ -225,7 +227,7 @@ export function setup({ makeStore = (schema, platform) => createMemoryStore(sche
   mark(q0911, 'b1', 'present', 3, '2026-09-11 08:10:00', { markedBy: ids.teacher2 });
 
   return {
-    store, spy: { lists: spied.lists, writes: spied.writes, reset: spied.reset }, platform, call, t, at, tick, running, snapshot, ids, mark, pairOf, files, task, attempt,
+    store, spy: { lists: spied.lists, writes: spied.writes, gets: spied.gets, reset: spied.reset }, platform, call, t, at, tick, running, snapshot, ids, mark, pairOf, files, task, attempt,
     closeUnit, request, unitNumbers, allUnits, examHead, examRow, closeFinal, failed, repeatCard, repeatTry, switchSemester, pastYear,
     a1: ids.a1, a2: ids.a2, a3: ids.a3, a4: ids.a4, b1: ids.b1, g1, g2, ds1, ds2, sb1, sb2, p0901, p0908, p0915, p0922, q0904, q0911, syllabusId,
   };

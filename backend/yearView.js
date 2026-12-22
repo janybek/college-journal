@@ -13,8 +13,9 @@ const WRITES = ['insert', 'insertMany', 'update', 'updateMany', 'remove', 'remov
 // Every year's rows, whether `store` is filtered or not.
 export const everyYear = (store, name) => (store.every ? store.every(name) : store.list(name));
 
-export function yearView(store) {
-  const seen = new Map();        // 'settings' and 'subjects': read once until written
+// `known`: tables the caller has already read in this request ({ subjects }).
+export function yearView(store, known = {}) {
+  const seen = new Map(Object.entries(known));        // 'settings' and 'subjects': read once until written
   const every = (name) => {
     if (name !== 'settings' && name !== 'subjects') return store.list(name);
     if (!seen.has(name)) seen.set(name, store.list(name));
@@ -70,7 +71,9 @@ export function yearView(store) {
     const pair = of('pairs');
     const assignment = of('assignments');
     const checks = { subjectId: [subject], pairId: [pair], assignmentId: [assignment], id: [subject, pair, assignment] };
-    return Object.entries(checks).some(([key, tests]) => typeof data[key] === 'string' && tests.some((test) => test(data[key])));
+    const found = (key, value) => typeof value === 'string' && checks[key].some((test) => test(value));
+    // `row.id`: the row of dir.save.
+    return Object.keys(checks).some((key) => found(key, data[key])) || found('id', data.row?.id);
   };
   return view;
 }
