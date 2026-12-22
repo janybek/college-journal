@@ -222,6 +222,8 @@ export async function main(argv, { env = process.env, root, out: given, echo, no
       }
       if (upgraded.moved.length > 0) logger.info(`scheme moved to the regulation: ${upgraded.moved.join(', ')}`);
       if (upgraded.lines > 0) logger.info(`discipline syllabi made: ${upgraded.lines}, waiting for a choice: ${upgraded.waiting}, pairs laid: ${upgraded.relaid}${upgraded.skipped > 0 ? `, rows without a syllabus: ${upgraded.skipped}` : ''}`);
+      const { year } = upgraded;
+      if (year.finals > 0 || year.refreshed > 0 || year.skipped > 0) logger.info(`saved results: ${year.finals} written, ${year.refreshed} updated, ${year.skipped} passed over`);
       upkeep();
       server = await startServer({ config, base, logger, files, version: readVersion({ env }) });
     } catch (error) {

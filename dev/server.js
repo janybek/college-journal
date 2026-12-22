@@ -126,7 +126,10 @@ export async function startDevServer({ port = 5273, dataFile = DATA_FILES.demo, 
   const filesDir = path.join(path.dirname(dataPath), mode === 'empty' ? EMPTY_FILES_DIR : seederFor(dataPath, mode) === seedAdmin ? 'real-files' : FILES_DIR);
   const files = createDiskFiles(filesDir);
   if (fresh) seederFor(dataPath, mode)(store, platform, files, { progress: true });
-  else applyYearUpgrade(store, platform);       // a fresh file is upgraded by its seed
+  else {                                        // a fresh file is upgraded by its seed
+    const year = applyYearUpgrade(store, platform);
+    if (year.finals > 0 || year.refreshed > 0 || year.skipped > 0) console.log(`saved results: ${year.finals} written, ${year.refreshed} updated, ${year.skipped} passed over`);
+  }
   if (lessonNow && fresh && mode !== 'real' && seederFor(dataPath, mode) === seed) prepareLessonNow(store, platform);
   sweepFiles({ store, dir: filesDir, nowMs: platform.now() });
   const ctx = { store, platform, files, loginGuard: createLoginGuard(), log: (error) => console.error(error) };

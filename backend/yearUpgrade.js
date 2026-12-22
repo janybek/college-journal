@@ -15,6 +15,12 @@ import { finalWords, saveFinal, savedFinal } from './savedFinals.js';
 
 const UNIT_KINDS = ['current', 'self', 'control'];
 
+// A request for a work belongs to the half of its assignment: an earlier version filed it under the half of the day.
+function halfOfRequest(rows, request) {
+  const assignment = request.kind === 'work' ? rows.assignments.find((a) => a.id === request.assignmentId) : undefined;
+  return (assignment ?? request).planSemester ?? null;
+}
+
 // The field of the saved row that an applied request names; a mark without a unit and an exam name none.
 function changeOf(rows, request) {
   if (UNIT_KINDS.includes(request.kind)) return { unit: request.unit, field: request.kind };
@@ -25,14 +31,15 @@ function changeOf(rows, request) {
   return key ? { unit: key.unit, field: 'current' } : null;
 }
 
-// -> { subjects, finals, refreshed, repeats }: the rows written
+// -> { subjects, finals, refreshed, repeats }: the rows written; skipped: what was passed over (a closing without its subject, a
+// request for a unit that is not on the sheet, a saved row that cannot be recounted)
 export function applyYearUpgrade(store, platform) {
   const run = () => upgrade(store, platform);
   return typeof store.transaction === 'function' ? store.transaction(run) : run();
 }
 
 function upgrade(store, platform) {
-  const done = { subjects: 0, finals: 0, refreshed: 0, repeats: 0 };
+  const done = { subjects: 0, finals: 0, refreshed: 0, repeats: 0, skipped: 0 };
   const rows = {};
   for (const table of [...LEDGER_TABLES, 'finalResults', 'requests']) rows[table] = store.list(table);
   const settings = readSettings(rows.settings);
@@ -50,7 +57,7 @@ function upgrade(store, platform) {
   for (const closure of rows.closures) {
     if (closure.unit !== FINAL_UNIT || closure.reopenedAt !== '' || closure.rules) continue;
     const subject = rows.subjects.find((s) => s.id === closure.subjectId);
-    if (!subject) continue;
+    if (!subject) { done.skipped += 1; continue; }
     const planSemester = closure.planSemester ?? null;
     const half = planSemester === null ? settings.semester : semesterHalf(planSemester);
     let { year } = subject;
@@ -76,18 +83,23 @@ function upgrade(store, platform) {
     const closure = activeClosure(rows.closures, row.subjectId, planSemester, FINAL_UNIT);
     if (!closure || closure.id !== row.closureId) continue;
     const mine = (r) => r.studentId === row.studentId && r.subjectId === row.subjectId && (r.planSemester ?? null) === planSemester;
-    const requests = rows.requests.filter((r) => mine(r) && r.status === 'applied' && r.closedAt >= row.savedAt);
-    if (requests.length === 0 && !rows.examAttempts.some((r) => mine(r) && r.updatedAt >= row.savedAt)) continue;
+    // strictly later: what this version applied is stamped with the same time
+    const requests = rows.requests.filter((r) => mine({ ...r, planSemester: halfOfRequest(rows, r) }) && r.status === 'applied' && r.closedAt > row.savedAt);
+    if (requests.length === 0 && !rows.examAttempts.some((r) => mine(r) && r.updatedAt > row.savedAt)) continue;
     const subject = rows.subjects.find((s) => s.id === row.subjectId);
-    if (!subject || !savedFinal(rows, subject.id, planSemester)) continue;
-    // shortcut: what cannot reach the saved row (a unit not on the sheet, a student who left the journal) is passed over,
-    // a refusal here would stop the start of the server
+    if (!subject || !savedFinal(rows, subject.id, planSemester)) { done.skipped += 1; continue; }
+    // shortcut: what cannot reach the saved row is counted in `skipped` and passed over, a refusal here would stop the start of the
+    // server. A unit not on the sheet drops its request; a student the journal of the half no longer lists drops his row's whole update.
     const kept = new Set(JSON.parse(row.units || '[]').map((u) => u.unit));
-    const changes = requests.map((r) => changeOf(rows, r)).filter((c) => c && kept.has(c.unit));
+    const named = requests.map((r) => changeOf(rows, r)).filter(Boolean);
+    const changes = named.filter((c) => kept.has(c.unit));
+    done.skipped += named.length - changes.length;
     try {
-      if (refreshFinal(store, platform, rows, { subject, planSemester, studentId: row.studentId, changes, at }) !== row) done.refreshed += 1;
+      refreshFinal(store, platform, rows, { subject, planSemester, studentId: row.studentId, changes, at });
+      done.refreshed += 1;
     } catch (error) {
       if (!(error instanceof AppError)) throw error;
+      done.skipped += 1;
     }
   }
   return done;

@@ -13,7 +13,7 @@ const sqlite = (schema, platform) => {
 const STORES = [['memory', undefined], ['sqlite', sqlite]];
 const rowsOf = (s) => s.store.list('finalResults');
 const rowOf = (s, key) => rowsOf(s).find((r) => r.studentId === s.ids[key]);
-const NOTHING = { subjects: 0, finals: 0, refreshed: 0, repeats: 0 };
+const NOTHING = { subjects: 0, finals: 0, refreshed: 0, repeats: 0, skipped: 0 };
 const fixture = (makeStore) => {
   const s = setup(makeStore ? { makeStore } : {});
   s.at('2026-12-16');
@@ -22,11 +22,44 @@ const fixture = (makeStore) => {
   s.examRow(s.ids.a1, { score: 35 });
   s.examRow(s.ids.a2, { score: 20 });
   s.closeFinalRaw();
+  s.at('2026-12-16', '13:00');       // the helpers above move the clock back
   return s;
 };
-const noWrites = (s) => {
-  s.spy.reset();
+// closed by this version: the rows are saved by the closing itself
+const closedHere = (before = () => {}) => {
+  const s = setup();
+  s.at('2026-10-01');
+  before(s);
+  s.allUnits();
+  s.examHead();
+  s.examRow(s.ids.a1, { score: 35 });
+  s.examRow(s.ids.a2, { score: 20 });
+  s.at('2026-12-16');
+  assert.equal(s.call('ledger.closeFinal', { subjectId: s.sb1 }, s.t.teacher1).ok, true);
+  for (const subject of s.store.list('subjects')) s.store.update('subjects', subject.id, { year: 2026 });       // as after the start of the server
+  s.at('2026-12-17');
   return s;
+};
+const apply = (s, data) => {
+  const made = s.call('request.create', { subjectId: s.sb1, reason: 'ошибка при вводе', ...data }, s.t.teacher1);
+  const id = made.data.request.id;
+  s.call('request.decide', { requestId: id, step: 'dean', verdict: 'approve' }, s.t.dean);
+  assert.equal(s.call('request.decide', { requestId: id, step: 'prorector', verdict: 'approve' }, s.t.prorector).data.request.status, 'applied');
+};
+// the upgrade run through a store that records every write: none, and the rows byte for byte
+const restartMovesNothing = (s) => {
+  const before = JSON.stringify(rowsOf(s));
+  const log = [];
+  const spy = {};
+  for (const method of Object.keys(s.store)) {
+    spy[method] = method === 'transaction' ? s.store[method] : (...args) => {
+      if (/^(insert|update|remove)/.test(method)) log.push(`${method}:${args[0]}`);
+      return s.store[method](...args);
+    };
+  }
+  assert.deepEqual(applyYearUpgrade(spy, s.platform), NOTHING);
+  assert.deepEqual(log, []);
+  assert.equal(JSON.stringify(rowsOf(s)), before);
 };
 
 for (const [name, makeStore] of STORES) {
@@ -85,8 +118,70 @@ test('a reopened final sheet gets nothing; a closing without traces gets the rul
   s.closeUnit(0, { reopenedAt: '2026-12-16 13:00:00', reopenedBy: s.ids.admin });
   const empty = s.store.insert('closures', { subjectId: s.sb2, planSemester: 1, unit: 0, closedBy: s.ids.teacher2, closedAt: '2026-12-16 12:00:00', reopenedBy: '', reopenedAt: '' });
   s.store.removeMany('attendance', s.store.list('attendance').map((r) => r.id));
-  noWrites(s);
   assert.deepEqual(applyYearUpgrade(s.store, s.platform), { ...NOTHING, subjects: 2 });
   assert.notEqual(s.store.get('closures', empty.id).rules, '');
   assert.deepEqual([rowsOf(s), applyYearUpgrade(s.store, s.platform)], [[], NOTHING]);
+});
+
+test('a restart after a request applied by this version moves nothing, though the data of today count differently', () => {
+  const s = closedHere((x) => x.store.update('pairs', x.p0901, { topicId: '' }));
+  apply(s, { kind: 'mark', studentId: s.a2, pairId: s.p0908, before: 'late|0|5', after: 'present|0|9' });
+  assert.equal(s.switchSemester().ok, true);
+  s.at('2027-01-12');
+  restartMovesNothing(s);
+});
+
+test('a restart after a retake moves nothing', () => {
+  const s = closedHere();
+  assert.equal(s.call('ledger.addAttempt', { subjectId: s.sb1, studentId: s.a2, date: '2026-12-17', outcome: 'score', score: 30, commission: '' }, s.t.teacher1).ok, true);
+  restartMovesNothing(s);
+});
+
+test('a request that changes no field of the row still stamps it: the restart writes nothing', () => {
+  // the mark of a pair without a topic changes no saved number
+  const s = closedHere((x) => x.store.update('pairs', x.p0901, { topicId: '' }));
+  const before = rowOf(s, 'a2');
+  apply(s, { kind: 'mark', studentId: s.a2, pairId: s.p0901, before: 'absent|0|', after: 'present|0|' });
+  const after = rowOf(s, 'a2');
+  assert.deepEqual(after, { ...before, savedAt: after.savedAt });
+  assert.notEqual(after.savedAt, before.savedAt);
+  restartMovesNothing(s);
+});
+
+// an earlier version in the spring files the request for an autumn work under the spring half
+test('a request for a work is matched by the half of its assignment', () => {
+  const s = closedHere((x) => {
+    x.ids.work = x.task({ unit: 2, maxPoints: 10, dueAt: '2026-09-30 23:59:00' });
+    for (const [key, points] of [['a1', 7], ['a2', 9], ['a3', 7]]) x.attempt(x.ids.work, key, { status: 'checked', points });
+  });
+  assert.equal(s.switchSemester().ok, true);
+  s.at('2027-01-12');
+  s.store.update('submissions', s.store.list('submissions').find((r) => r.studentId === s.a2).id, { points: 1 });
+  s.request({ kind: 'work', planSemester: 2, unit: 2, assignmentId: s.ids.work, status: 'applied', closedAt: '2027-01-12 09:00:00' });
+  assert.deepEqual(applyYearUpgrade(s.store, s.platform), { ...NOTHING, refreshed: 1 });
+  assert.equal(JSON.parse(rowOf(s, 'a2').units)[1].self, 2);
+  assert.deepEqual(applyYearUpgrade(s.store, s.platform), NOTHING);
+});
+
+test('what cannot reach a saved row is counted, not written: a student the journal no longer lists, a unit not on the sheet', () => {
+  const s = setup();
+  s.at('2026-12-16');
+  s.allUnits();
+  s.examHead();
+  // the only trace of this student is a work: after a move the journal of the half does not list him
+  const work = s.task({ unit: 2, maxPoints: 10 });
+  s.ids.lone = s.store.insert('students', { fullName: 'Вымышленный Переведённый', groupId: s.g1, cardNo: 'N2', passwordHash: 'x', lang: 'ky', active: true }).id;
+  s.attempt(work, 'lone', { status: 'checked', points: 5 });
+  s.closeFinalRaw();
+  applyYearUpgrade(s.store, s.platform);
+  s.store.update('students', s.ids.lone, { groupId: s.g2 });
+  s.at('2026-12-18');
+  s.examRow(s.ids.lone, { date: '2026-12-18', score: 30, updatedAt: '2026-12-18 09:00:00' });
+  s.request({ kind: 'work', unit: 2, assignmentId: work, studentId: s.ids.lone, status: 'applied', closedAt: '2026-12-18 09:00:00' });
+  const before = JSON.stringify(rowsOf(s));
+  assert.deepEqual(applyYearUpgrade(s.store, s.platform), { ...NOTHING, skipped: 1 });
+  assert.equal(JSON.stringify(rowsOf(s)), before);
+
+  s.request({ status: 'applied', closedAt: '2026-12-18 09:00:00', studentId: s.a1, kind: 'control', unit: 9 });
+  assert.equal(applyYearUpgrade(s.store, s.platform).skipped, 2);
 });

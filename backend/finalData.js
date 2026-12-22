@@ -103,6 +103,7 @@ export function countHalf(rows, platform, subject, planSemester, { scheme, split
 }
 
 // A retake or an approved request reaches the saved row. `rows` hold what was just written; changes: [{ unit, field }].
+// The row is always stamped with `at`, changed or not: the upgrade takes only what was written later, so a restart moves no number.
 // No saved final or no row of the student -> null. -> the row
 export function refreshFinal(store, platform, rows, { subject, planSemester, studentId, changes, at }) {
   const saved = savedFinal(rows, subject.id, planSemester);
@@ -120,6 +121,5 @@ export function refreshFinal(store, platform, rows, { subject, planSemester, stu
   }
   const attempts = examRowsOf(rows, subject.id, planSemester).attempts.get(studentId) || [];
   const next = recount(row, { changes: named, attempts }, saved.rules);
-  if (Object.keys(next).every((key) => next[key] === row[key])) return row;
   return store.updateMany('finalResults', [{ id: row.id, patch: { ...next, savedAt: at } }])[0];
 }
