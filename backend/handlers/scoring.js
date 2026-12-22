@@ -17,12 +17,12 @@ const PAIR_FIELDS = ['attendance', 'activity', 'current', 'self', 'control', 'mi
 const WORD_FIELDS = ['fair', 'good', 'excellent'];
 const SPLIT_FIELDS = ['semester', 'exam', 'admission'];
 
-// Is a record (dated by `stamp`) of a half whose scoring must stay: the current one and, while it can be brought back, the one before
-// it. A record of a subject of another year, or of another half, holds nothing.
-function keptBy(rows) {
+// Is a record (dated by `stamp`) of a half whose scoring must stay: the current one and, `withBack`, while it can be brought back,
+// the one before it. A record of a subject of another year, or of another half, holds nothing.
+function keptBy(rows, withBack) {
   const settings = readSettings(rows.settings);
   const halves = [{ year: yearOf(settings.semesterStart), semester: settings.semester, start: settings.semesterStart }];
-  const back = backOf(rows, settings);
+  const back = withBack && backOf(rows, settings);
   if (back) halves.push(back);
   const years = new Map(rows.subjects.map((s) => [s.id, s.year]));
   return (r, stamp) => years.has(r.subjectId) && halves.some((h) => (h.year === null || (years.get(r.subjectId) ?? h.year) === h.year)
@@ -58,7 +58,7 @@ function save(data, ctx) {
   const all = checked ? [...errors, ...checked.errors] : errors;
   const rows = halfRows({ list: (name) => everyYear(store, name) });     // the previous half may be of another year
   const { settings, closures } = rows;
-  const kept = keptBy(rows);
+  const kept = keptBy(rows, true);
   if (checked && checked.errors.length === 0) {
     const best = highestExamScore(rows.examAttempts.filter((a) => kept(a, 'updatedAt')), closures);
     if (best !== null && best > checked.value.exam) all.push({ field: 'exam', code: 'too_small' });
@@ -69,7 +69,9 @@ function save(data, ctx) {
   const live = closures.filter((c) => c.reopenedAt === '' && kept(c, 'closedAt'));
   const changed = (fields, a, b) => fields.some((f) => a[f] !== b[f]);
   if (changed(PAIR_FIELDS, was, value) && live.length > 0) throw new AppError('units_closed');
-  const finalShut = live.some((c) => c.unit === FINAL_UNIT);
+  // The words and the split: by the current half only, a closed final is saved with its own rules.
+  const ofNow = keptBy(rows, false);
+  const finalShut = live.some((c) => c.unit === FINAL_UNIT && ofNow(c, 'closedAt'));
   if (finalShut && (changed(WORD_FIELDS, was, value) || (checked && changed(SPLIT_FIELDS, wasSplit, checked.value)))) throw new AppError('final_closed');
   const existing = new Map();
   for (const row of settings) if (!existing.has(row.key)) existing.set(row.key, row);

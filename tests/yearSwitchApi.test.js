@@ -362,12 +362,20 @@ test('while the previous half can be brought back, its closed units keep the poi
   assert.equal(scoring(s, PAIRS).error, undefined);
 });
 
-test('the closed final of the returnable half keeps the words and the split', () => {
+test('the closed final of the returnable half does not hold the words and the split; a final of the current half does', () => {
   const s = setup();
   s.failed();
+  const saved = () => s.store.list('finalResults');
+  const before = saved();
   s.switchSemester();
-  assert.equal(scoring(s, {}, { semester: 50, exam: 50, admission: 25 }).error.code, 'final_closed');
-  assert.equal(scoring(s, { good: 85 }).error.code, 'final_closed');
+  assert.equal(scoring(s, { good: 85 }, { semester: 50, exam: 50, admission: 25 }).error, undefined);
+  assert.equal(scoring(s, PAIRS).error.code, 'units_closed');
+  assert.equal(restore(s).ok, true);
+  assert.deepEqual(saved(), before);
+  s.switchSemester();
+  s.closeUnit(0, { planSemester: 2, closedAt: '2027-01-11 12:00:00' });
+  assert.equal(scoring(s, {}, { semester: 60, exam: 40, admission: 30 }).error.code, 'final_closed');
+  assert.equal(scoring(s, { good: 80 }).error.code, 'final_closed');
 });
 
 test('an exam score of a past year does not hold the maximum of the exam; one of the returnable half does', () => {
