@@ -13,7 +13,7 @@ const MAX_POINTS = 10;
 
 // A small question with two buttons (yes: null — only the first, a plain notice); resolves to true on the second (main) one,
 // false on the first or on Escape.
-export function confirmDialog({ id, title, no, yes, danger = false, host = document.body }) {
+export function confirmDialog({ id, title, no, yes, danger = false, body = null, host = document.body }) {
   return new Promise((resolve) => {
     let answer = false;
     const dialog = modal({
@@ -21,6 +21,7 @@ export function confirmDialog({ id, title, no, yes, danger = false, host = docum
       onClose: () => { dialog.remove(); resolve(answer); },
     },
     el('h2', { class: 'dialog__title', id: id + '-title' }, title),
+    body,
     el('div', { class: 'dialog__actions' },
       el('button', { type: 'button', id: id + '-no', class: 'button button--secondary', onclick: () => dialog.close() }, no),
       yes === null ? null : el('button', { type: 'button', id: id + '-yes', class: 'button ' + (danger ? 'button--danger' : 'button--primary'), onclick: () => { answer = true; dialog.close(); } }, yes)));

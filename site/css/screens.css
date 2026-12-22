@@ -1378,6 +1378,38 @@ button.lesson:hover { box-shadow: inset 0 0 0 1px var(--lesson); }
 
 .semester-now .segmented__button:disabled[aria-pressed="true"] { opacity: 1; }
 
+/* The study year of the typed start date, the way back to the previous half and what the switch leaves unfinished */
+.settings-year {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-back {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.switch-unclosed {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.switch-unclosed__list {
+  max-height: min(14rem, 32vh);
+  margin: 0;
+  padding: 0 var(--space-3);
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  list-style: none;
+}
+
+.switch-unclosed__list li { padding: var(--space-2) 0; }
+
+.switch-unclosed__list li + li { border-top: 1px solid var(--border); }
+
 /* Screens: schedule — the week as day columns (a list on a narrower window), each day under its calendar page;
    a pair keeps its subject's colour on every schedule screen, and a cancelled one is struck out and hatched */
 

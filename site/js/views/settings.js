@@ -10,12 +10,15 @@ import { isDate, isTime, minutesOf, addMinutes, dayParts } from '../dates.js';
 import { bellOptions, nextBell } from '../bells.js';
 import { scoringCard, leaveScoringCard } from './scoringCard.js';
 import { confirmDialog } from './taskForm.js';
+import { switchLines, yearLabel, yearOfDate } from '../year.js';
 
 // Semester settings (#/settings): the semester dates and which semester is on, the days off and the bell times.
 // Drawn from `state`, so a redraw (language switch) keeps what was typed. What depends on a typed value (the date
 // under a date field, the end of a class, the breaks, the day ribbon) is updated in place while typing: a redraw
 // would throw the caret out of a date field. A bell time is picked from a list (site/js/bells.js), never typed.
 // Without settings.save (the vice-rector) everything is read-only.
+// A save that would switch the half of the year answers `needs_confirm`: a window lists what stays unfinished. While nothing
+// is done in the new half, the previous one can be brought back. A server without study years answers no `year` and no `back`.
 
 // A copy of MAX_SLOTS in core/settings.js: the server checks it again.
 const MAX_BELLS = 8;
@@ -26,7 +29,7 @@ const FIELD_NAMES = ['semesterStart', 'semesterEnd', 'semester', 'holidays', 'be
 const SEMESTERS = [1, 2];
 
 const blank = () => ({
-  loaded: null,          // { settings, extra, defaultBells, pairMinutes } from settings.get; null until loaded
+  loaded: null,          // { settings, extra, defaultBells, pairMinutes, hasYear, back } from settings.get; null until loaded
   loadErrorKey: null,
   pending: false,
   values: null,          // what is on screen: { semesterStart, semesterEnd, semester, holidays, bells }
@@ -39,10 +42,11 @@ const blank = () => ({
   messageKey: null,      // an error about the whole form
   saved: false,          // the last save went through and nothing changed since
   savedSemester: null,   // the semester the last save switched to; null: it did not switch
+  restored: false,       // the previous half was just brought back
   busy: false,
 });
 let state = blank();
-let live = null;         // elements updated in place: { status, dateHints: [{ read, hint }], holidays, bells }
+let live = null;         // elements updated in place: { status, year, dateHints: [{ read, hint }], holidays, bells }
 
 const canSave = () => permissions().includes('settings.save');
 const copy = (settings) => ({ ...settings, holidays: [...settings.holidays], bells: [...settings.bells] });
@@ -64,7 +68,7 @@ export function render(root) {
     return;
   }
   const editable = canSave();
-  live = { status: null, dateHints: [], holidays: [], bells: null };
+  live = { status: null, year: null, dateHints: [], holidays: [], bells: null };
   const panels = el('div', { class: 'settings' },
     el('div', { class: 'settings__column' }, semesterPanel(editable), examPanel(editable), holidaysPanel(editable)),
     el('div', { class: 'settings__column' }, bellsPanel(editable)));
@@ -81,9 +85,7 @@ async function load(owner) {
   try {
     const data = await call('settings.get', {});
     if (state !== owner) return;
-    owner.loaded = { settings: copy(data.settings), extra: readExtra(data.extra), defaultBells: [...data.defaultBells], pairMinutes: data.pairMinutes };
-    owner.values = copy(data.settings);
-    owner.extra = readExtra(data.extra);
+    apply(owner, data);
     owner.loadErrorKey = null;
   } catch (error) {
     if (state !== owner) return;
@@ -92,6 +94,29 @@ async function load(owner) {
     owner.pending = false;
   }
   refresh();
+}
+
+// An answer of settings.get, settings.save (no bells defaults there) or settings.restoreHalf onto the screen.
+function apply(owner, data) {
+  owner.loaded = {
+    settings: copy(data.settings), extra: readExtra(data.extra),
+    defaultBells: data.defaultBells ? [...data.defaultBells] : owner.loaded.defaultBells,
+    pairMinutes: data.pairMinutes ?? owner.loaded.pairMinutes,
+    hasYear: data.year !== undefined, back: data.back ?? null,
+  };
+  owner.values = copy(data.settings);
+  owner.extra = readExtra(data.extra);
+}
+
+// The form as the server has it now: after a switch, a way back, or a refusal that came after the window (someone else may have
+// switched meanwhile). Without a connection what is on the screen stays.
+async function reread(owner) {
+  try {
+    const data = await call('settings.get', {});
+    if (state === owner) apply(owner, data);
+  } catch {
+    // the message of the request before is enough
+  }
 }
 
 function loadingBody() {
@@ -130,11 +155,14 @@ function panel(id, iconName, titleKey, hint, ...body) {
 
 function semesterPanel(editable) {
   const dateField = (name, id, labelKey) => dateInput(state.values, name, id, labelKey, editable, true);
+  if (state.loaded.hasYear) live.year = el('p', { class: 'settings-year' });
   return panel('settings-semester', 'calendar', 'settings.semester', t('settings.semesterHint'),
     el('div', { class: 'date-pair' },
       dateField('semesterStart', 'settings-start', 'settings.start'),
       dateField('semesterEnd', 'settings-end', 'settings.end')),
+    live.year,
     semesterSwitch(editable),
+    wayBack(),
     collegeField(editable));
 }
 
@@ -149,6 +177,15 @@ function dateInput(source, name, id, labelKey, editable, required) {
   });
   live.dateHints.push({ read: () => source[name], hint: input.querySelector('.field__hint') });
   return input;
+}
+
+// The previous half of the year, while the server says it can be brought back.
+function wayBack() {
+  const { back } = state.loaded;
+  if (!back || !permissions().includes('settings.restoreHalf')) return null;
+  return el('div', { class: 'settings-back' },
+    el('button', { type: 'button', id: 'settings-back', class: 'button button--secondary', onclick: restoreHalf }, t('settings.back')),
+    el('span', { class: 'muted' }, dayMonth(back.start) + ' – ' + dayMonth(back.end)));
 }
 
 // The name printed at the top of the ledgers.
@@ -418,6 +455,11 @@ function syncAll() {
   if (!live || !state.values) return;
   for (const { read, hint } of live.dateHints) if (hint) hint.textContent = dateHint(read());
   const { semesterStart, semesterEnd } = state.values;
+  if (live.year) {
+    const year = yearLabel(yearOfDate(semesterStart));
+    live.year.textContent = year ? t('settings.year', { year }) : '';
+    live.year.hidden = !year;
+  }
   for (const { date, outside } of live.holidays) {
     outside.hidden = !(isDate(semesterStart) && isDate(semesterEnd)) || (date >= semesterStart && date <= semesterEnd);
   }
@@ -475,8 +517,9 @@ function syncStatus() {
   const dirty = isDirty();
   live.status.textContent = t(dirty ? 'settings.unsaved' : 'settings.noChanges');
   live.status.classList.toggle('is-dirty', dirty);
-  if (dirty && state.saved) {
+  if (dirty && (state.saved || state.restored)) {
     state.saved = false;
+    state.restored = false;
     const notes = document.getElementById('settings-notes');
     if (notes) notes.replaceChildren();
   }
@@ -485,6 +528,7 @@ function syncStatus() {
 // A change made with a button: the screen is drawn again.
 function changed() {
   state.saved = false;
+  state.restored = false;
   refresh();
 }
 
@@ -503,6 +547,7 @@ function saveBar() {
         note('info', t('settings.savedHint')),
         state.examPairs > 0 ? examPairsNote() : null,
       ] : null,
+      state.restored ? note('success', t('settings.back.done')) : null,
       state.messageKey ? note('error', t(state.messageKey), { role: 'alert', id: 'settings-message' }) : null),
     el('div', { class: 'savebar' }, live.status, submit),
   ];
@@ -524,6 +569,7 @@ async function save() {
   owner.messageKey = null;
   owner.saved = false;
   owner.savedSemester = null;
+  owner.restored = false;
   for (const name of ['semesterStart', 'semesterEnd']) if (values[name] === '') owner.errors[name] = { key: 'error.required' };
   const bells = checkBells(values.bells, owner.loaded.pairMinutes);
   if (bells) {
@@ -536,34 +582,47 @@ async function save() {
     return;
   }
 
-  // The semester is switched: its ledgers, exams and retakes close for good, so the person is asked first.
-  if (values.semester !== owner.loaded.settings.semester) {
-    const yes = await confirmDialog({
-      id: 'settings-switch', title: t('settings.semesterSwitch.confirm'), no: t('common.cancel'), yes: t('settings.semesterSwitch.yes'),
-    });
-    if (state !== owner) return;
-    if (!yes) {
-      focusById('settings-save');
-      return;
-    }
-  }
-
   owner.busy = true;
   refresh();
+  const before = owner.loaded.settings;
+  const request = { settings: copy(values), extra: { ...owner.extra } };
+  let asked = false;
   try {
-    const data = await call('settings.save', { settings: copy(values), extra: { ...owner.extra } });
+    let data;
+    try {
+      data = await call('settings.save', request);
+    } catch (error) {
+      if (error.code !== 'needs_confirm' || state !== owner) throw error;
+      owner.busy = false;   // nothing runs while the person reads the window
+      refresh();
+      const yes = await confirmSwitch(error.fields[0], yearOfDate(before.semesterStart));
+      if (state !== owner) return;
+      if (!yes) {
+        focusById('settings-save');
+        return;
+      }
+      asked = true;
+      owner.busy = true;
+      refresh();
+      data = await call('settings.save', { ...request, confirm: true });
+    }
     if (state !== owner) return;
-    const before = owner.loaded.settings.semester;
-    owner.loaded.settings = copy(data.settings);
-    owner.loaded.extra = readExtra(data.extra);
-    if (data.settings.semester !== before) owner.savedSemester = data.settings.semester;
-    owner.values = copy(data.settings);
-    owner.extra = readExtra(data.extra);
+    apply(owner, data);
+    if (data.settings.semester !== before.semester) owner.savedSemester = data.settings.semester;
     owner.examPairs = Number.isInteger(data.examPairs) ? data.examPairs : 0;
     owner.saved = true;
+    if (asked) await reread(owner);
   } catch (error) {
     if (state !== owner) return;
     showSaveError(owner, error);
+    if (asked) {
+      // The form is read again, so a mark on a field would point at a value that is gone: the reason goes above the button.
+      const [first] = Object.entries(owner.errors);
+      if (first) owner.messageKey = first[1].key;
+      owner.errors = {};
+      owner.badBells = [];
+      await reread(owner);
+    }
   } finally {
     owner.busy = false;
   }
@@ -571,6 +630,55 @@ async function save() {
   refresh();
   if (Object.keys(owner.errors).length > 0) focusFirstInvalid();
   else focusById('settings-save');
+}
+
+// The question before the half of the year is switched; lines that are zero are not shown. -> true when agreed
+function confirmSwitch(field, currentYear) {
+  const { title, unclosed, noExam, requests } = switchLines(field, currentYear);
+  return confirmDialog({
+    id: 'settings-switch', title: t(title.key, title.params), no: t('common.cancel'), yes: t('settings.switch.yes'),
+    body: [
+      unclosed.length > 0 ? el('div', { class: 'switch-unclosed' },
+        el('p', { id: 'settings-switch-unclosed' }, t('settings.switch.unclosed', { n: unclosed.length })),
+        el('ul', { class: 'switch-unclosed__list', tabindex: '0', 'aria-labelledby': 'settings-switch-unclosed' },
+          unclosed.map((line) => el('li', {}, line)))) : null,
+      noExam > 0 ? el('p', {}, t('settings.switch.noExam', { n: noExam })) : null,
+      requests > 0 ? el('p', {}, t('settings.switch.requests', { n: requests })) : null,
+      note('warning', t('settings.switch.warning')),
+    ].filter(Boolean),
+  });
+}
+
+async function restoreHalf() {
+  const owner = state;
+  const back = owner.loaded.back;
+  if (owner.busy || !back) return;
+  const yes = await confirmDialog({
+    id: 'settings-restore', title: t('settings.back.confirm', { n: back.semester, year: yearLabel(back.year) }),
+    no: t('common.cancel'), yes: t('settings.back.yes'),
+  });
+  if (state !== owner) return;
+  if (!yes) {
+    focusById('settings-back');
+    return;
+  }
+  Object.assign(owner, { busy: true, errors: {}, badBells: [], messageKey: null, saved: false, restored: false });
+  refresh();
+  try {
+    const data = await call('settings.restoreHalf', {});
+    if (state !== owner) return;
+    apply(owner, data);
+    owner.restored = true;
+  } catch (error) {
+    if (state !== owner) return;
+    owner.messageKey = errorKey(error.code);
+  }
+  await reread(owner);
+  owner.busy = false;
+  if (state !== owner) return;
+  refresh();
+  focusById('settings-save');
+  document.getElementById('settings-notes')?.scrollIntoView({ block: 'center' });
 }
 
 // Field errors go to their blocks; anything else is one line above the button. What was typed stays.
