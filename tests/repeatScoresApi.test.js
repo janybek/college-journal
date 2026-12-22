@@ -382,6 +382,20 @@ test('a closed card shows the maxima of its closing day, an open one those of to
   assert.equal(s.call('student.grades', {}, s.t.a2).data.repeats[0].works.max, 60);
   assert.equal(s.call('dir.person', { table: 'students', id: s.a2 }, s.t.dean).data.repeats[0].works.max, 60);
 
+  // the student's own cards carry their maxima each; the top-level split stays today's
+  const TODAY = { semester: 50, exam: 50, admission: 25 };
+  for (const [who, closed] of [[s.t.a2, true], [s.t.a1, false]]) {
+    for (const action of ['student.grades', 'repeat.mine']) {
+      s.spy.reset();
+      const data = s.call(action, {}, who).data;
+      assert.deepEqual([action, data.split, data.repeats[0].split], [action, TODAY, closed ? DAY : TODAY]);
+      assert.deepEqual([s.spy.lists.settings, s.spy.lists.repeats], [1, 1]);
+      assert.equal(JSON.stringify(data).includes('commission'), false);
+      assert.equal(data.repeats.length, 1);
+    }
+  }
+  assert.deepEqual(s.call('dir.person', { table: 'students', id: s.a2 }, s.t.dean).data.repeats[0].split, DAY);
+
   // a second start writes nothing; a card of a version before the column is filled by the rules of today, once
   const upgrade = () => { s.spy.reset(); applyYearUpgrade(s.store, s.platform); };
   const kept = s.store.get('repeats', repeatId).finalRules;

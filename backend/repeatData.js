@@ -133,10 +133,12 @@ export function studentRepeats(rows, platform, studentId) {
     const result = cardResult({ card, attempts, scheme, split });
     const subject = (rows.allSubjects || rows.subjects).find((s) => s.id === card.subjectId) || { name: '' };
     const prev = prevOf(card);
+    const own = rulesOfCard(card, scheme, split).split;
     return {
+      split: { semester: own.semester, exam: own.exam, admission: own.admission },
       subjectId: card.subjectId, subjectName: subject.name, year: yearOfCard(rows, card, subject), planSemester: card.planSemester, kind: card.kind, orderNo: card.orderNo, orderDate: card.orderDate,
       deadline: card.deadline, overdue: isOverdue(card, today), status: card.status, teacherName: nameOf(rows.staff, card.teacherId),
-      works: { value: Number.isInteger(card.works) ? card.works : null, note: card.worksNote || '', max: rulesOfCard(card, scheme, split).split.semester },
+      works: { value: Number.isInteger(card.works) ? card.works : null, note: card.worksNote || '', max: own.semester },
       attempts: attempts.map((a) => ({ no: a.no, date: a.date, outcome: a.outcome, score: a.score })),
       exam: result.exam, total: result.total, word: result.word, preliminary: card.status === 'open',
       prev: { semester: prev.semester, status: prev.status, exam: prev.exam, total: prev.total, word: prev.word },
