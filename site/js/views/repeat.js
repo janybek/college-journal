@@ -103,7 +103,7 @@ function body(card) {
         fact('repeat-fact-student', 'repeat.fact.student', card.student.fullName || '—'),
         fact('repeat-fact-group', 'repeat.fact.group', card.student.groupName || '—'),
         fact('repeat-fact-subject', 'repeat.fact.subject', card.subject.name || '—'),
-        fact('repeat-fact-semester', 'repeat.fact.semester', semesterWithYear(String(card.subject.planSemester ?? '—'), card.subject.year, card.today)),
+        fact('repeat-fact-semester', 'repeat.fact.semester', semesterWithYear(String(card.subject.planSemester ?? '—'), card.subject.year, card.year)),
         fact('repeat-fact-kind', 'repeat.fact.kind', t('repeat.kind.' + card.kind)),
         fact('repeat-fact-order', 'repeat.fact.order', order ? t(order.key, order.params) : '—'),
         fact('repeat-fact-deadline', 'repeat.fact.deadline', dayOf(card.deadline) || '—'),

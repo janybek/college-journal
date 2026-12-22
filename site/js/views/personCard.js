@@ -145,11 +145,11 @@ function studentBody(data) {
       tile(totals.risk, tCount('dir.person.risk', totals.risk), null, totals.risk > 0 ? 'warning' : null),
       tile(totals.repeats, tCount('dir.person.repeats', totals.repeats))),
     section(t('dir.person.subjects'), data.subjects.length === 0 ? empty(t('dir.person.noSubjects')) : subjectsTable(data.subjects)),
-    data.debts.length > 0 ? section(t('dir.person.debts'), el('ul', { class: 'dir-debts' }, data.debts.map((debt) => debtLine(debt, data.today)))) : null,
+    data.debts.length > 0 ? section(t('dir.person.debts'), el('ul', { class: 'dir-debts' }, data.debts.map((debt) => debtLine(debt, data.year)))) : null,
     el('div', { class: 'dir-columns' },
       section(t('dir.person.works'), data.works.length === 0 ? empty(t('dir.person.none')) : worksTable(data.works)),
       section(t('dir.person.repeatsTitle'), data.repeats.length === 0 ? empty(t('dir.person.none'))
-        : el('ul', { class: 'dir-repeats' }, data.repeats.map((card) => repeatItem(card, data.today))))),
+        : el('ul', { class: 'dir-repeats' }, data.repeats.map((card) => repeatItem(card, data.year))))),
   ];
 }
 
@@ -183,8 +183,8 @@ function worksTable(works) {
       el('td', { class: row.missing > 0 ? 'num dir-pct--danger' : 'num' }, String(row.missing))))));
 }
 
-function debtLine(debt, today) {
-  const year = pastYearLabel(debt.year, today);
+function debtLine(debt, journalYear) {
+  const year = pastYearLabel(debt.year, journalYear);
   return el('li', { class: 'dir-debt' },
     el('span', {}, t('dir.person.debt', { subject: debt.name, semester: debt.planSemester, year: year && ' · ' + year, state: t('dir.state.' + debt.state, { total: debt.total }) })),
     badge(t(debt.repeat === null ? 'dir.person.repeatNone' : 'dir.person.repeatSet'), debt.repeat === null ? 'danger' : 'info'));
@@ -192,12 +192,12 @@ function debtLine(debt, today) {
 
 const REPEAT_TONES = { open: 'info', passed: 'success', failed: 'danger', cancelled: 'neutral' };
 
-function repeatItem(card, today) {
+function repeatItem(card, journalYear) {
   const status = card.overdue ? 'overdue' : card.status;
   return el('li', { class: 'dir-repeat' },
     el('div', { class: 'dir-repeat__head' },
       el('strong', {}, card.subjectName),
-      el('span', { class: 'muted' }, [t('dir.person.repeatSemester', { n: card.planSemester }), pastYearLabel(card.year, today),
+      el('span', { class: 'muted' }, [t('dir.person.repeatSemester', { n: card.planSemester }), pastYearLabel(card.year, journalYear),
         t('grades.repeat.order', { no: card.orderNo, date: fullDate(card.orderDate) })].filter(Boolean).join(' · ')),
       badge(t('repeat.kind.' + card.kind), 'primary')),
     el('div', { class: 'dir-repeat__line' },

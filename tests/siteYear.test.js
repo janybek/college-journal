@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { yearLabel, yearOfDate, switchLines } from '../site/js/year.js';
+import { yearLabel, pastYearLabel, semesterWithYear, yearOfDate, switchLines } from '../site/js/year.js';
 import { yearOf } from '../core/year.js';
 import ru from '../site/js/i18n/ru.js';
 import ky from '../site/js/i18n/ky.js';
@@ -10,6 +10,17 @@ test('the label of a study year', () => {
   assert.equal(yearLabel(2027), '2027–2028');
   assert.equal(yearLabel(null), '');
   assert.equal(yearLabel(undefined), '');
+});
+
+test('the label of a past year follows the year of the journal', () => {
+  assert.equal(pastYearLabel(2025, 2026), '2025–2026');
+  for (const year of [2026, 2027, null, undefined]) assert.equal(pastYearLabel(year, 2026), '');
+  for (const journal of [null, undefined]) assert.equal(pastYearLabel(2025, journal), '');
+  assert.equal(semesterWithYear('Семестр 1', 2025, 2026), 'Семестр 1 · 2025–2026');
+  assert.equal(semesterWithYear('Семестр 1', 2026, 2026), 'Семестр 1');
+  // whatever today's date is: a journal switched to 2026 early, or not switched in time, decides by itself
+  assert.equal(pastYearLabel(2025, 2026), '2025–2026');
+  assert.equal(pastYearLabel(2025, 2025), '');
 });
 
 test('the year of a typed date is the one core/year.js counts', () => {

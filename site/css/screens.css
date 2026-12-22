@@ -921,7 +921,7 @@
 
 .bell {
   display: grid;
-  grid-template-columns: 1.75rem minmax(0, 1fr) minmax(8rem, 13.5rem) 4.25rem;
+  grid-template-columns: 1.75rem minmax(max-content, 1fr) minmax(7rem, 13.5rem) 4.25rem;
   align-items: center;
   gap: var(--space-3);
 }
@@ -950,7 +950,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.bell__label { font-weight: 500; }
+.bell__label { font-weight: 500; white-space: nowrap; }
 
 .bell__end {
   color: var(--text-muted);

@@ -5,12 +5,11 @@ import { shortName } from './lesson.js';
 // 2027 -> '2027–2028'; nothing -> ''.
 export const yearLabel = (year) => (Number.isInteger(year) ? `${year}–${year + 1}` : '');
 
-// The label of a past year only, else ''. shortcut: «now» is the year of `today`, not of the semester dates (the answers do not send it);
-// between a switch before July and July 1 the year just left has no label. Send the current year from the server if that matters.
-export const pastYearLabel = (year, today) => (Number.isInteger(year) && year < yearOfDate(today) ? yearLabel(year) : '');
+// The label of a past year only, else ''. journalYear: `year` of the server's answer (the year of the semester dates, null when not set).
+export const pastYearLabel = (year, journalYear) => (Number.isInteger(year) && year < journalYear ? yearLabel(year) : '');
 
 // «Семестр 1 · 2025–2026»; nothing is added for the current year.
-export const semesterWithYear = (text, year, today) => [text, pastYearLabel(year, today)].filter(Boolean).join(' · ');
+export const semesterWithYear = (text, year, journalYear) => [text, pastYearLabel(year, journalYear)].filter(Boolean).join(' · ');
 
 // A copy of yearOf in core/year.js (the site does not load core/): July and later starts the year.
 export function yearOfDate(date) {

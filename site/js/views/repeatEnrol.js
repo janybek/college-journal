@@ -137,6 +137,7 @@ export function openEnrol({ today, onClose }) {
       const [data, scoring] = await Promise.all([call('repeat.candidates', {}), call('scoring.get', {})]);
       if (!dialog.isConnected) return;
       w.subjects = data.subjects;
+      w.year = data.year;
       w.split = scoring.split;
       w.loadKey = null;
     } catch (error) {
@@ -158,7 +159,7 @@ export function openEnrol({ today, onClose }) {
       list.replaceChildren(...shown.map((s) => el('li', {},
         el('button', { type: 'button', class: 'rp-pick', id: 'repeat-subject-' + s.subjectId, onclick: () => pickSubject(s) },
           el('span', { class: 'rp-pick__main' }, `${s.name} · ${s.groupName || '—'}`),
-          el('span', { class: 'rp-pick__sub' }, [s.teacherName, ...s.halves.map((n) => t('repeat.semesterOf', { n })), pastYearLabel(s.year, today)].filter(Boolean).join(' · ')),
+          el('span', { class: 'rp-pick__sub' }, [s.teacherName, ...s.halves.map((n) => t('repeat.semesterOf', { n })), pastYearLabel(s.year, w.year)].filter(Boolean).join(' · ')),
           icon('chevron', 'rp-pick__go')))));
     };
     const search = searchField({ id: 'repeat-subject-search', label: t('repeat.enrol.search'), value: w.subjectQuery, onInput: (value) => { w.subjectQuery = value; fill(); } });
@@ -217,7 +218,7 @@ export function openEnrol({ today, onClose }) {
     fill();
     body.replaceChildren(...filled(head(2),
       el('h3', { class: 'rp-step' }, t('repeat.enrol.student')),
-      el('p', { class: 'rp-subject', id: 'repeat-enrol-subject' }, semesterWithYear(`${w.answer.subject.name} · ${w.answer.subject.groupName || '—'}`, w.subject.year, today)),
+      el('p', { class: 'rp-subject', id: 'repeat-enrol-subject' }, semesterWithYear(`${w.answer.subject.name} · ${w.answer.subject.groupName || '—'}`, w.subject.year, w.answer.year)),
       halves, search, list,
       el('div', { class: 'dialog__actions' },
         el('button', { type: 'button', class: 'button button--secondary', id: 'repeat-enrol-prev', onclick: () => { w.step = 1; draw(); } }, t('repeat.enrol.prev')),
@@ -280,7 +281,7 @@ export function openEnrol({ today, onClose }) {
       el('h3', { class: 'rp-step' }, t('repeat.enrol.terms')),
       el('div', { class: 'rp-summary' },
         el('p', { class: 'rp-summary__name', id: 'repeat-enrol-student' }, student.fullName),
-        el('p', { class: 'rp-summary__sub' }, `${answer.subject.name} · ${answer.subject.groupName || '—'} · ${semesterWithYear(t('repeat.semesterOf', { n: w.half }), w.subject.year, today)}`),
+        el('p', { class: 'rp-summary__sub' }, `${answer.subject.name} · ${answer.subject.groupName || '—'} · ${semesterWithYear(t('repeat.semesterOf', { n: w.half }), w.subject.year, w.answer.year)}`),
         el('p', { class: 'rp-summary__sub' }, t(line.key, line.params))),
       student.suggest === 'full' ? note('info', t('repeat.kind.suggest'), { id: 'repeat-enrol-suggest' }) : null,
       ...terms.nodes, problem,

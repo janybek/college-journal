@@ -149,7 +149,7 @@ function row(r) {
     el('td', {}, el('span', { class: 'person' }, avatar(r.studentName), el('span', { class: 'person__text' },
       el('a', { class: 'lg-table__link person__name', id: 'repeat-open-' + r.id, href: '#/repeat/' + encodeURIComponent(r.id) }, r.studentName || '—'),
       el('span', { class: 'person__sub' }, r.groupName || '—')))),
-    el('td', {}, el('span', { class: 'rp-subject-cell' }, r.subjectName || '—'), el('span', { class: 'person__sub rp-block' }, semesterWithYear(t('repeat.semesterOf', { n: r.planSemester }), r.year, state.data.today))),
+    el('td', {}, el('span', { class: 'rp-subject-cell' }, r.subjectName || '—'), el('span', { class: 'person__sub rp-block' }, semesterWithYear(t('repeat.semesterOf', { n: r.planSemester }), r.year, state.data.year))),
     el('td', {}, t('repeat.kind.' + r.kind)),
     el('td', { class: 'rp-order' }, order ? t(order.key, order.params) : '—'),
     el('td', { class: 'rp-nowrap' }, dayOf(r.deadline) || '—'),

@@ -361,6 +361,11 @@ test('studentCard: the maxima come from split', () => {
   assert.equal(card.lines.find((l) => l.key === 'grades.repeat.totalPreliminary').params.max, 100);
 });
 
+test('studentCard: a card with its own split is read by it, not by the top-level one', () => {
+  const card = studentCard(item({ split: SPLIT, works: { value: 55, note: '', max: 60 } }), { semester: 50, exam: 50, admission: 25 });
+  assert.equal(card.lines.find((l) => l.key === 'grades.repeat.works').params.max, 60);
+});
+
 test('finalWithRepeat: no card is null, main and pending', () => {
   assert.equal(finalWithRepeat({}, SPLIT), null);
   const main = finalWithRepeat({ repeat: { kind: 'full', status: 'passed', total: 80, word: 'good', main: true } }, SPLIT);
@@ -400,10 +405,10 @@ test('prevLine: admitted with no exam has its own words', () => {
 });
 
 test('the study year stands beside the semester of past years only', () => {
-  assert.equal(semesterWithYear('Семестр 1', 2025, '2026-12-22'), 'Семестр 1 · 2025–2026');
-  for (const year of [2026, 2027, null, undefined]) assert.equal(semesterWithYear('Семестр 1', year, '2026-12-22'), 'Семестр 1');
-  assert.equal(semesterWithYear('1', 2025, undefined), '1');
-  const past = studentCard(item({ year: 2025, planSemester: 1 }), SPLIT, '2026-12-22').lines;
+  assert.equal(semesterWithYear('Семестр 1', 2025, 2026), 'Семестр 1 · 2025–2026');
+  for (const year of [2026, 2027, null, undefined]) assert.equal(semesterWithYear('Семестр 1', year, 2026), 'Семестр 1');
+  assert.equal(semesterWithYear('1', 2025, null), '1');
+  const past = studentCard(item({ year: 2025, planSemester: 1 }), SPLIT, 2026).lines;
   assert.deepEqual(past[1], { key: 'grades.repeat.semester', params: { n: 1, year: '2025–2026' }, tone: 'neutral' });
-  assert.ok(!studentCard(item({ year: 2026 }), SPLIT, '2026-12-22').lines.some((l) => l.key === 'grades.repeat.semester'));
+  assert.ok(!studentCard(item({ year: 2026 }), SPLIT, 2026).lines.some((l) => l.key === 'grades.repeat.semester'));
 });

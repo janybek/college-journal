@@ -157,7 +157,7 @@ export function repeatSheet(view, labels) {
     [t('repeat.print.course'), view.student.course === null || view.student.course === undefined ? '' : String(view.student.course)],
     [t('repeat.fact.subject'), view.subject.name],
     [t('repeat.fact.semester'), view.subject.planSemester === null || view.subject.planSemester === undefined ? ''
-      : semesterWithYear(String(view.subject.planSemester), view.subject.year, view.today)],
+      : semesterWithYear(String(view.subject.planSemester), view.subject.year, view.year)],
     [t('repeat.fact.kind'), t('repeat.kind.' + view.kind)],
     [t('repeat.fact.order'), order ? t(order.key, order.params) : ''],
     [t('repeat.fact.deadline'), dayOf(view.deadline)],
@@ -187,10 +187,11 @@ export function repeatSheet(view, labels) {
 const fullMax = (split) => split.semester + split.exam;
 
 // One own card of a student (an item of `repeats` of student.grades / repeat.mine) as lines of text, in the order of the screen.
-// The maxima come from `split`; the attempts are drawn by the screen with attemptLines (ledger.js).
-export function studentCard(item, split, today) {
+// The maxima are the card's own `split` (`split` is the fallback); year: the year of the journal. The attempts are drawn by the screen with attemptLines (ledger.js).
+export function studentCard(item, split, journalYear) {
+  split = item.split ?? split;
   const lines = [{ key: 'grades.repeat.kind.' + item.kind, params: {}, tone: 'primary' }];
-  const year = pastYearLabel(item.year, today);
+  const year = pastYearLabel(item.year, journalYear);
   if (year) lines.push({ key: 'grades.repeat.semester', params: { n: item.planSemester, year }, tone: 'neutral' });
   const order = item.orderNo ? { key: 'grades.repeat.order', params: { no: item.orderNo, date: dayOf(item.orderDate) }, tone: 'neutral' } : null;
   if (order) lines.push(order);

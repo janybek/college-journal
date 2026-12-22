@@ -28,8 +28,8 @@ export function render(root, params = {}) {
     root.append(pageHeader({ id: 'gr-title', title: t('grades.title') }), failedOrLoading());
     return;
   }
-  const { scheme, subjects, split, stateExams, repeats, today } = state.data;
-  if (!detail) root.append(listScreen(subjects, scheme, split, Array.isArray(stateExams) ? stateExams : [], Array.isArray(repeats) ? repeats : [], today));
+  const { scheme, subjects, split, stateExams, repeats, year } = state.data;
+  if (!detail) root.append(listScreen(subjects, scheme, split, Array.isArray(stateExams) ? stateExams : [], Array.isArray(repeats) ? repeats : [], year));
   else {
     const subject = subjects.find((s) => s.subjectId === params.subjectId);
     root.append(subject ? detailScreen(subject, scheme, split) : notFound());
@@ -64,9 +64,9 @@ function failedOrLoading() {
 
 // ---- #/grades: a card for each subject ----
 
-function listScreen(subjects, scheme, split, stateExams, repeats, today) {
+function listScreen(subjects, scheme, split, stateExams, repeats, year) {
   const head = pageHeader({ id: 'gr-title', title: t('grades.title'), lead: t('home.gradesLead') });
-  if (subjects.length === 0) return el('div', { class: 'gr' }, head, emptyState('chart', el('p', {}, t('grades.empty'))), repeatBlock(repeats, split, today), stateExamBlock(stateExams));
+  if (subjects.length === 0) return el('div', { class: 'gr' }, head, emptyState('chart', el('p', {}, t('grades.empty'))), repeatBlock(repeats, split, year), stateExamBlock(stateExams));
   return el('div', { class: 'gr' }, head,
     el('ul', { class: 'gr-list' }, subjects.map((subject) => el('li', {},
       el('a', { class: 'card gr-card', href: '#/grades/' + encodeURIComponent(subject.subjectId) },
@@ -77,7 +77,7 @@ function listScreen(subjects, scheme, split, stateExams, repeats, today) {
           icon('chevron', 'gr-card__go')),
         summary(subject, scheme, split, false))))),
     subjects.some((subject) => subject.units.some((unit) => unit.selfWork)) ? el('a', { class: 'button button--secondary gr-tasks', id: 'gr-tasks', href: '#/tasks' }, t('grades.myTasks')) : null,
-    repeatBlock(repeats, split, today),
+    repeatBlock(repeats, split, year),
     stateExamBlock(stateExams),
     howBlock(scheme));
 }
@@ -197,12 +197,12 @@ function attemptHistory(subject) {
 
 // ---- «Повторный курс»: a card for each repeat of the student (only the own ones; the server gives no ids and no commission) ----
 
-function repeatBlock(repeats, split, today) {
+function repeatBlock(repeats, split, year) {
   if (repeats.length === 0) return null;
   return el('section', { class: 'gr-section gr-repeat', id: 'gr-repeat', 'aria-labelledby': 'gr-repeat-title' },
     el('h2', { class: 'gr-section__title', id: 'gr-repeat-title' }, t('grades.repeat.title')),
     el('ul', { class: 'gr-pairs' }, repeats.map((item) => {
-      const card = studentCard(item, split, today);
+      const card = studentCard(item, split, year);
       const [kind, ...rest] = card.lines;
       const attempts = item.attempts.length > 0 ? attemptLines(item.attempts) : [];
       return el('li', { class: 'gr-pair gr-repeat__card' + (item.status === 'open' && item.overdue ? ' is-overdue' : ''), 'data-status': item.status },
