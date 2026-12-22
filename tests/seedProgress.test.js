@@ -5,6 +5,8 @@ import { createMemoryStore } from '../backend/store/memoryStore.js';
 import { handleRequest } from '../backend/api.js';
 import { SCHEMA } from '../core/schema.js';
 import { seed, DEV_PASSWORD } from '../dev/seed.js';
+import { DEFAULT_BELLS } from '../core/settings.js';
+import { applyYearUpgrade } from '../backend/yearUpgrade.js';
 import { bishkek } from './journalSetup.js';
 
 const TODAY = '2026-11-18';   // a Wednesday, 12:00 in Bishkek
@@ -50,7 +52,7 @@ function stand(options) {
   const group = (name) => memory.list('groups').find((g) => g.name === name).id;
   const student = (no) => memory.list('students').find((x) => x.cardNo === no).id;
   const staff = (login) => memory.list('staff').find((x) => x.login === login).id;
-  return { store: memory, timed, group, student, staff };
+  return { store: memory, platform, timed, group, student, staff };
 }
 
 const s = stand({ progress: true });
@@ -71,6 +73,48 @@ test('the students at risk and the debts of the stand', () => {
   assert.equal(b.debts.length, 1);
   assert.deepEqual([b.debts[0].state, b.debts[0].total, b.debts[0].repeat], ['notAdmitted', null, null]);
   assert.deepEqual(s.timed('dir.person', { table: 'students', id: s.student('S3003') }).debts, []);
+
+  const d = s.timed('dir.person', { table: 'students', id: s.student('S3004') });
+  assert.deepEqual(d.debts, [{ name: 'Информатика', groupName: '03-1', planSemester: 2, year: 2025, state: 'noExam', total: null, repeat: null, subjectId }]);
+});
+
+test('the closed sheet of the past year is in a subject of its own', () => {
+  const informatics = (rows) => rows.filter((x) => x.name === 'Информатика' && x.groupName === '03-1');
+  const stored = s.store.list('subjects').filter((x) => x.name === 'Информатика' && x.groupId === s.group('03-1'));
+  assert.deepEqual(stored.map((x) => x.year).sort(), [2025, 2026]);
+  const current = stored.find((x) => x.year === 2026);
+  const past = stored.find((x) => x.year === 2025);
+  assert.deepEqual(applyYearUpgrade(s.store, s.platform), { subjects: 0, finals: 0, refreshed: 0, repeats: 0, skipped: 0 });
+  assert.equal(s.store.list('closures').some((c) => c.subjectId === current.id), false);
+  assert.equal(s.store.list('finalResults').filter((r) => r.subjectId === past.id).length, 4);
+
+  const journal = s.timed('journal.list', {}).subjects;
+  assert.deepEqual(informatics(journal).map((x) => x.id ?? x.subjectId), [current.id]);
+  const dir = s.timed('dir.list', { table: 'subjects' }).rows.filter((x) => x.name === 'Информатика' && x.groupId === s.group('03-1'));
+  assert.deepEqual(dir.map((x) => x.id), [current.id]);
+  const candidates = s.timed('repeat.candidates', {}).subjects;
+  assert.deepEqual(informatics(candidates).map((x) => [x.subjectId, x.year, x.halves]), [[past.id, 2025, [2]]]);
+});
+
+test('the sheets of the current year are not touched by the past year', () => {
+  const plain = stand();
+  const sheets = (x) => x.timed('ledger.list', {}).subjects
+    .filter((l) => !(l.groupName === '03-1' && l.name === 'Информатика'))
+    .map((l) => JSON.stringify([l.groupName, l.name, l.units, l.final,
+      x.timed('ledger.get', { subjectId: l.subjectId }).ledger.students.map((r) => [r.fullName, r.semester, r.total, r.status, r.units.map((u) => u.total)])]))
+    .sort();
+  assert.deepEqual(sheets(s), sheets(plain));
+});
+
+// last: it switches the half of the shared stand
+test('after the switch to the spring the way back is offered', () => {
+  const w = stand({ progress: true });
+  const settings = { semesterStart: '2027-01-11', semesterEnd: '2027-05-30', holidays: [], bells: DEFAULT_BELLS, semester: 2 };
+  const ctx = { store: w.store, platform: w.platform };
+  const token = handleRequest({ action: 'auth.login', data: { login: 'dean', password: DEV_PASSWORD } }, ctx).data.token;
+  const saved = handleRequest({ action: 'settings.save', token, data: { settings, confirm: true } }, ctx);
+  assert.equal(saved.ok, true, JSON.stringify(saved.error));
+  assert.deepEqual(w.timed('settings.get', {}).back.semester, 1);
 });
 
 test('the progress of the groups and of the discipline', () => {

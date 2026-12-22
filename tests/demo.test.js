@@ -330,6 +330,10 @@ test('--wipe: all but admin erased, admin hash same, copy readable, password fil
   fs.mkdirSync(config.alertDir, { recursive: true });
   fs.writeFileSync(passwordFile(config), 'old');
   fs.writeFileSync(path.join(config.alertDir, 'other.txt'), 'keep');
+  const old = open(t, config);
+  old.store.insert('finalResults', { subjectId: 'sb1', studentId: 'st1', year: 2025 });
+  old.store.insert('settings', { key: 'prevHalf', value: '{}' });
+  old.close();
   const out = [];
   assert.equal((await wipeOnly(config, out)).code, EXIT.ok, out.join('\n'));
   assert.match(out.join('\n'), /Стёрто строк: \d+/);
@@ -341,6 +345,7 @@ test('--wipe: all but admin erased, admin hash same, copy readable, password fil
   const base = open(t, config);
   assert.deepEqual(base.store.list('staff'), [adminBefore]);
   assert.equal(base.store.list('groups').length + base.store.list('students').length + base.store.list('rooms').length, 0);
+  assert.deepEqual([base.store.list('finalResults'), base.store.list('settings').filter((r) => r.key === 'prevHalf')], [[], []]);
   base.close();
   const demo = [];
   assert.equal((await run(config, demo)).code, EXIT.ok, demo.join('\n'));

@@ -3,6 +3,7 @@ import { addDays, addMinutes, localDate, localDateTime, localTime, minutesOf, mo
 import { DEFAULT_BELLS, extraToRows, readSettings, settingsToRows } from '../core/settings.js';
 import { readSplit } from '../core/scoring.js';
 import { markText, pointsText } from '../core/requests.js';
+import { yearOf } from '../core/year.js';
 import { parseSyllabus } from '../core/syllabusFile.js';
 import { generateSchedule, relayout, todayOf } from '../backend/scheduleData.js';
 import { applyLinesUpgrade } from '../backend/linesUpgrade.js';
@@ -834,8 +835,9 @@ export function seedRepeat(store, platform) {
 
 // The figures for the directories: students at risk, a debt of a past half with and without a repeat course (all fictional).
 // «Информатика» of 03-1 (teacher3): the current half gets two weak students (unit 1, S3001 and S3002), the others stay without marks (unit 1 is «not filled»);
-// the past half (plan semester 2, 60-70 days before the start of the semester) is written straight into the old tables, like seedExam:
-// S3001 fails the exam (47), S3002 is not admitted (25), S3003 passes (88); S3001 gets a repeat course by the order «14-с».
+// the past half (plan semester 2 of the last study year, about 120 days before the start of the semester) is in a subject of its own, written straight
+// into the old tables, like seedExam: S3001 fails the exam (47), S3002 is not admitted (25), S3003 passes (88), S3004 is admitted and has no exam;
+// S3001 gets a repeat course by the order «14-с». The rows of the saved results come from applyYearUpgrade.
 export function seedProgress(store, platform) {
   const find = (login) => {
     const row = store.list('staff').find((p) => p.login === login);
@@ -859,23 +861,26 @@ export function seedProgress(store, platform) {
   save('self', { S3001: 3, S3002: 4 });
 
   const { semesterStart } = readSettings(store.list('settings'));
+  const past = store.insert('subjects', {
+    name: subject.name, disciplineId: subject.disciplineId, groupId: group.id, teacherId: subject.teacherId, scheme: subject.scheme, year: yearOf(semesterStart) - 1,
+  });
   const ago = (days) => addDays(semesterStart, -days);
   const stamp = (days, time) => ({ updatedBy: teacher3.id, updatedAt: `${ago(days)} ${time}` });
   const result = (cardNo, currentManual, self, control) => ({
-    subjectId: subject.id, studentId: student(cardNo).id, planSemester: 2, unit: 1, currentManual, self, control, ...stamp(70, '10:00:00'),
+    subjectId: past.id, studentId: student(cardNo).id, planSemester: 2, unit: 1, currentManual, self, control, ...stamp(130, '10:00:00'),
   });
-  store.insertMany('unitResults', [result('S3001', 30, 15, 25), result('S3002', 10, 5, 10), result('S3003', 35, 18, 35)]);
-  store.insertMany('closures', [[1, 65], [0, 61]].map(([unit, days]) => ({
-    subjectId: subject.id, planSemester: 2, unit, closedBy: teacher3.id, closedAt: `${ago(days)} 12:00:00`, reopenedBy: '', reopenedAt: '',
+  store.insertMany('unitResults', [result('S3001', 30, 15, 25), result('S3002', 10, 5, 10), result('S3003', 35, 18, 35), result('S3004', 30, 15, 30)]);
+  store.insertMany('closures', [[1, 125], [0, 121]].map(([unit, days]) => ({
+    subjectId: past.id, planSemester: 2, unit, closedBy: teacher3.id, closedAt: `${ago(days)} 12:00:00`, reopenedBy: '', reopenedAt: '',
   })));
-  store.insertMany('subjectExams', [{ subjectId: subject.id, planSemester: 2, date: ago(62), examiner: '', assistants: '', ...stamp(62, '09:00:00') }]);
+  store.insertMany('subjectExams', [{ subjectId: past.id, planSemester: 2, date: ago(122), examiner: '', assistants: '', ...stamp(122, '09:00:00') }]);
   store.insertMany('examAttempts', [['S3001', 5], ['S3003', 30]].map(([cardNo, score]) => ({
-    subjectId: subject.id, planSemester: 2, studentId: student(cardNo).id, no: 1, date: ago(62), outcome: 'score', score, commission: '', ...stamp(62, '12:00:00'),
+    subjectId: past.id, planSemester: 2, studentId: student(cardNo).id, no: 1, date: ago(122), outcome: 'score', score, commission: '', ...stamp(122, '12:00:00'),
   })));
 
   applyYearUpgrade(store, platform);
 
   enrol(store, platform, {
-    subjectId: subject.id, planSemester: 2, studentId: student('S3001').id, kind: 'full', orderNo: '14-с', orderDate: today, deadline: addDays(today, 30), teacherId: teacher3.id,
+    subjectId: past.id, planSemester: 2, studentId: student('S3001').id, kind: 'full', orderNo: '14-с', orderDate: today, deadline: addDays(today, 30), teacherId: teacher3.id,
   }, dean);
 }
