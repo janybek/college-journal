@@ -147,6 +147,26 @@ export function extraToRows(value) {
   return EXTRA_KEYS.map((key) => ({ key, value: String(value[key] ?? '') }));
 }
 
+// The half that was on before the last switch: one JSON row, for "bring it back".
+export function readPrevHalf(rows) {
+  const row = (Array.isArray(rows) ? rows : []).find((r) => r && r.key === 'prevHalf');
+  let v;
+  try {
+    v = JSON.parse(row.value);
+  } catch {
+    return null;
+  }
+  const ok = !!v && Number.isInteger(v.year) && (v.semester === 1 || v.semester === 2)
+    && isDate(v.semesterStart) && isDate(v.semesterEnd)
+    && Array.isArray(v.holidays) && v.holidays.every((x) => isDate(x))
+    && [v.examStart, v.examEnd].every((x) => x === '' || isDate(x));
+  return ok ? v : null;
+}
+
+export function prevHalfRow(value) {
+  return { key: 'prevHalf', value: value ? JSON.stringify(value) : '' };
+}
+
 export function inExam(date, extra) {
   return !!extra && extra.examStart !== '' && date >= extra.examStart && date <= extra.examEnd;
 }

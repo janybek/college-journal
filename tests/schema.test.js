@@ -8,17 +8,17 @@ test('tableNames lists tables in schema order', () => {
     'syllabi', 'topics', 'units', 'outcomes', 'selfWork', 'literature', 'software', 'grading', 'rules', 'pairs',
     'attendance', 'unitResults', 'changeLog', 'checkins', 'assignments', 'submissions', 'files',
     'closures', 'requests', 'announcements', 'stateExams', 'stateExamResults', 'subjectExams', 'examAttempts', 'repeats', 'repeatAttempts',
-    'syllabusLines']);
+    'syllabusLines', 'finalResults']);
 });
 
 test('journal tables, substitute column and statuses', () => {
-  assert.deepEqual(tableNames().slice(-17, -10), ['attendance', 'unitResults', 'changeLog', 'checkins', 'assignments', 'submissions', 'files']);
+  assert.deepEqual(tableNames().slice(-18, -11), ['attendance', 'unitResults', 'changeLog', 'checkins', 'assignments', 'submissions', 'files']);
   assert.deepEqual(SCHEMA.attendance.columns.map((c) => c.key), ['id', 'pairId', 'studentId', 'status', 'noCoat', 'activity', 'source', 'markedBy', 'markedAt']);
   assert.deepEqual(SCHEMA.unitResults.columns.map((c) => c.key), ['id', 'subjectId', 'studentId', 'planSemester', 'unit', 'control', 'self', 'currentManual', 'updatedBy', 'updatedAt']);
   assert.deepEqual(SCHEMA.changeLog.columns.map((c) => c.key), ['id', 'at', 'actorId', 'entity', 'subjectId', 'pairId', 'studentId', 'unit', 'field', 'before', 'after', 'reason', 'late', 'assignmentId', 'requestId', 'examId']);
   assert.deepEqual(SCHEMA.pairs.columns.slice(-7).map((c) => [c.key, c.type]), [['substitute', 'bool'], ['startedAt', 'string'], ['startedBy', 'string'],
     ['checkinUntil', 'string'], ['checkinClosed', 'bool'], ['finishedAt', 'string'], ['finishedBy', 'string']]);
-  assert.equal(tableNames().at(-4), 'examAttempts');
+  assert.equal(tableNames().at(-5), 'examAttempts');
   assert.deepEqual(SCHEMA.checkins.columns.map((c) => c.key), ['id', 'pairId', 'studentId', 'device', 'way', 'result', 'at']);
   assert.deepEqual([SCHEMA.checkins.sheet, SCHEMA.checkins.prefix], ['Отметки с телефона', 'ci']);
   assert.deepEqual([MARK_SOURCES, CHECKIN_WAYS, CHECKIN_RESULTS], [['teacher', 'code', 'qr', 'auto'], ['code', 'qr'], ['ok', 'wrong']]);
@@ -59,7 +59,7 @@ test('schedule tables', () => {
 
 test('disciplines sheet and subject discipline column', () => {
   assert.deepEqual([SCHEMA.disciplines.sheet, SCHEMA.disciplines.prefix, SCHEMA.disciplines.columns.map(c => c.title)], ['Дисциплины', 'ds', ['id', 'название']]);
-  assert.deepEqual(SCHEMA.subjects.columns.map(c => c.title), ['id', 'название', 'преподаватель', 'группа', 'схема оценивания', 'дисциплина']);
+  assert.deepEqual(SCHEMA.subjects.columns.map(c => c.title), ['id', 'название', 'преподаватель', 'группа', 'схема оценивания', 'дисциплина', 'учебный год']);
 });
 
 test('syllabi sheet, pair lesson columns and kinds', () => {
@@ -91,7 +91,7 @@ test('syllabus version fields and section sheets', () => {
 });
 
 test('unit 5 tables: assignments, submissions, files, the work log column and the constants', () => {
-  assert.deepEqual(tableNames().slice(-14, -10), ['checkins', 'assignments', 'submissions', 'files']);
+  assert.deepEqual(tableNames().slice(-15, -11), ['checkins', 'assignments', 'submissions', 'files']);
   assert.deepEqual(SCHEMA.assignments.columns.map((c) => c.key), ['id', 'subjectId', 'kind', 'planSemester', 'unit', 'topicId', 'pairId', 'title', 'description', 'dueAt', 'maxPoints', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt']);
   assert.deepEqual(SCHEMA.submissions.columns.map((c) => [c.key, c.type]).filter(([, t]) => t !== 'string'), [['n', 'int'], ['paper', 'bool'], ['points', 'int']]);
   assert.deepEqual(SCHEMA.files.columns.map((c) => c.key), ['id', 'assignmentId', 'submissionId', 'ownerId', 'state', 'name', 'kind', 'size', 'stored', 'at']);
@@ -102,13 +102,13 @@ test('unit 5 tables: assignments, submissions, files, the work log column and th
 });
 
 test('unit 6 tables: closures, requests, announcements, state exams, subject exams, attempts and the constants', () => {
-  assert.deepEqual(tableNames().slice(-11, -3), ['files', 'closures', 'requests', 'announcements', 'stateExams', 'stateExamResults', 'subjectExams', 'examAttempts']);
+  assert.deepEqual(tableNames().slice(-12, -4), ['files', 'closures', 'requests', 'announcements', 'stateExams', 'stateExamResults', 'subjectExams', 'examAttempts']);
   assert.deepEqual(SCHEMA.subjectExams.columns.map((c) => [c.key, c.type]), [['id', 'string'], ['subjectId', 'string'], ['planSemester', 'int'], ['date', 'string'], ['examiner', 'string'], ['assistants', 'string'], ['updatedBy', 'string'], ['updatedAt', 'string']]);
   assert.deepEqual(SCHEMA.examAttempts.columns.map((c) => c.key), ['id', 'subjectId', 'planSemester', 'studentId', 'no', 'date', 'outcome', 'score', 'commission', 'updatedBy', 'updatedAt']);
   assert.deepEqual(SCHEMA.examAttempts.columns.filter((c) => c.type !== 'string').map((c) => [c.key, c.type]), [['planSemester', 'int'], ['no', 'int'], ['score', 'int']]);
   assert.deepEqual(['subjectExams', 'examAttempts'].map((t) => [SCHEMA[t].sheet, SCHEMA[t].prefix]), [['Экзамены предметов', 'xe'], ['Попытки экзамена', 'xa']]);
   assert.deepEqual(EXAM_OUTCOMES, ['score', 'absent', 'incomplete']);
-  assert.deepEqual(SCHEMA.closures.columns.map((c) => c.key), ['id', 'subjectId', 'planSemester', 'unit', 'closedBy', 'closedAt', 'reopenedBy', 'reopenedAt']);
+  assert.deepEqual(SCHEMA.closures.columns.map((c) => c.key), ['id', 'subjectId', 'planSemester', 'unit', 'closedBy', 'closedAt', 'reopenedBy', 'reopenedAt', 'rules']);
   assert.deepEqual(SCHEMA.requests.columns.map((c) => c.key), ['id', 'kind', 'subjectId', 'planSemester', 'unit', 'pairId', 'assignmentId', 'attemptId', 'studentId', 'before', 'after', 'reason',
     'authorId', 'createdAt', 'status', 'deanBy', 'deanAt', 'finalBy', 'finalAt', 'closedAt', 'closeNote']);
   assert.deepEqual(SCHEMA.requests.columns.filter((c) => c.type !== 'string').map((c) => [c.key, c.type]), [['planSemester', 'int'], ['unit', 'int']]);
@@ -123,14 +123,25 @@ test('unit 6 tables: closures, requests, announcements, state exams, subject exa
 });
 
 test('repeat course tables: repeats, repeatAttempts and the constants', () => {
-  assert.deepEqual(tableNames().slice(-3, -1), ['repeats', 'repeatAttempts']);
+  assert.deepEqual(tableNames().slice(-4, -2), ['repeats', 'repeatAttempts']);
   assert.deepEqual(SCHEMA.repeats.columns.map((c) => [c.key, c.type]), [['id', 'string'], ['studentId', 'string'], ['subjectId', 'string'], ['planSemester', 'int'],
     ['kind', 'string'], ['orderNo', 'string'], ['orderDate', 'string'], ['deadline', 'string'], ['teacherId', 'string'], ['prevSemester', 'int'], ['prevAdmitted', 'bool'],
     ['prevStatus', 'string'], ['prevExam', 'int'], ['prevTotal', 'int'], ['prevWord', 'string'], ['prevAttempts', 'string'], ['prevRepeatId', 'string'], ['works', 'int'],
-    ['worksNote', 'string'], ['status', 'string'], ['createdBy', 'string'], ['createdAt', 'string'], ['updatedBy', 'string'], ['updatedAt', 'string'], ['closedBy', 'string'], ['closedAt', 'string']]);
+    ['worksNote', 'string'], ['status', 'string'], ['createdBy', 'string'], ['createdAt', 'string'], ['updatedBy', 'string'], ['updatedAt', 'string'], ['closedBy', 'string'], ['closedAt', 'string'],
+    ['finalSemester', 'int'], ['finalStatus', 'string'], ['finalExam', 'int'], ['finalTotal', 'int'], ['finalWord', 'string'], ['finalAt', 'string']]);
   assert.deepEqual(SCHEMA.repeatAttempts.columns.map((c) => [c.key, c.type]), [['id', 'string'], ['repeatId', 'string'], ['no', 'int'], ['date', 'string'], ['outcome', 'string'],
     ['score', 'int'], ['commission', 'string'], ['updatedBy', 'string'], ['updatedAt', 'string']]);
   assert.deepEqual(['repeats', 'repeatAttempts'].map((t) => [SCHEMA[t].sheet, SCHEMA[t].prefix]), [['Повторный курс', 'rp'], ['Попытки экзамена повтора', 'rx']]);
   assert.deepEqual([REPEAT_KINDS, REPEAT_STATUSES], [['full', 'exam'], ['open', 'passed', 'failed', 'cancelled']]);
   assert.ok(LOG_ENTITIES.includes('repeat'));
+});
+
+test('academic year: the saved final results', () => {
+  assert.deepEqual([SCHEMA.finalResults.sheet, SCHEMA.finalResults.prefix], ['Сохранённые итоги', 'fr']);
+  assert.deepEqual(SCHEMA.finalResults.columns.map((c) => c.key), ['id', 'studentId', 'left', 'subjectId', 'closureId', 'year', 'half', 'planSemester',
+    'disciplineName', 'groupName', 'course', 'teacherName', 'credits', 'totalHours', 'units', 'semester', 'admitted', 'examDate', 'examiner', 'attempts',
+    'status', 'exam', 'total', 'word', 'savedAt']);
+  assert.deepEqual(SCHEMA.finalResults.columns.filter((c) => c.type !== 'string').map((c) => [c.key, c.type]), [['left', 'bool'], ['year', 'int'], ['half', 'int'],
+    ['planSemester', 'int'], ['course', 'int'], ['credits', 'int'], ['totalHours', 'int'], ['semester', 'int'], ['admitted', 'bool'], ['exam', 'int'], ['total', 'int']]);
+  assert.deepEqual(SCHEMA.subjects.columns.at(-1), { key: 'year', title: 'учебный год', type: 'int' });
 });

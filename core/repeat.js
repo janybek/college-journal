@@ -2,7 +2,7 @@
 // Pure rules: no Google, files, network or clock. Thresholds come from `scheme`, maxima from `split`.
 import { isDate, addDays } from './dates.js';
 import { REPEAT_KINDS } from './schema.js';
-import { subjectResult, checkAttempt, examText, parseExamText } from './exam.js';
+import { subjectResult, triesOf, checkAttempt, examText, parseExamText } from './exam.js';
 
 export const REPEAT = Object.freeze({ orderMax: 40, noteMax: 300, deadlineDaysMax: 366 });
 
@@ -47,7 +47,9 @@ export function prevOf(card) {
   };
 }
 
-export function canRepeat(prev) {
+// past: the half is over, so "admitted, no exam" is a debt too.
+export function canRepeat(prev, { past = false } = {}) {
+  if (past && prev.status === 'none') return true;
   if (prev.status === 'not_admitted' || prev.status === 'absent' || prev.status === 'incomplete') return true;
   return prev.status === 'done' && prev.word === 'fail';
 }
@@ -66,12 +68,12 @@ function lastClosed(cards) {
   return last;
 }
 
-export function enrolProblem({ prev, kind, cards, fromRepeat = false }) {
+export function enrolProblem({ prev, kind, cards, fromRepeat = false, past = false }) {
   if (!REPEAT_KINDS.includes(kind)) return { field: 'kind', code: 'bad_value' };
   if (cards.some((c) => c.status === 'open')) return { field: 'studentId', code: 'has_open' };
   const last = lastClosed(cards);
   if (last && last.status === 'passed') return { field: 'studentId', code: 'passed' };
-  if (!fromRepeat && !canRepeat(prev)) return { field: 'studentId', code: 'not_failed' };
+  if (!fromRepeat && !canRepeat(prev, { past })) return { field: 'studentId', code: 'not_failed' };
   if (kind === 'exam' && prev.admitted !== true) return { field: 'kind', code: 'not_admitted' };
   return null;
 }
@@ -105,6 +107,17 @@ export function repeatResult({ card, attempts, scheme, split }) {
     admitted = card.prevAdmitted === true && Number.isInteger(card.prevSemester);
   }
   return { semester, admitted, ...subjectResult({ semester, admitted, attempts, scheme }) };
+}
+
+// The result of a closed card stays as saved at that closing; a card without it (or closed again since) is counted.
+export function cardResult({ card, attempts, scheme, split }) {
+  if (!card.finalAt || card.finalAt !== card.closedAt || !isMain(card)) return repeatResult({ card, attempts, scheme, split });
+  const status = card.finalStatus;
+  const word = card.finalWord || null;
+  return {
+    semester: card.finalSemester, admitted: status !== 'not_admitted', status,
+    exam: card.finalExam ?? null, total: card.finalTotal ?? null, word, ...triesOf(attempts, { status, word }),
+  };
 }
 
 export function checkWorks(input, { card, split, hasAttempts }) {

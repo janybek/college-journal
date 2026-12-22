@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readSettings, validateSettings, settingsToRows, DEFAULT_BELLS } from '../core/settings.js';
+import { readSettings, validateSettings, settingsToRows, DEFAULT_BELLS, readPrevHalf, prevHalfRow } from '../core/settings.js';
 
 test('readSettings: defaults and bad values', () => {
   assert.deepEqual(readSettings([]), { semesterStart: '', semesterEnd: '', holidays: [], bells: DEFAULT_BELLS, semester: 1 });
@@ -89,4 +89,15 @@ test('extraToRows and inExam', () => {
     [{ key: 'examStart', value: '2026-12-14' }, { key: 'examEnd', value: '2026-12-20' }, { key: 'collegeName', value: 'К' }]);
   const week = { examStart: '2026-12-14', examEnd: '2026-12-20' };
   assert.deepEqual([inExam('2026-12-14', week), inExam('2026-12-21', week), inExam('2026-12-14', { examStart: '', examEnd: '' }), inExam('2026-12-14', undefined)], [true, false, false, false]);
+});
+
+test('prevHalf: written and read back, anything broken is null', () => {
+  const value = { year: 2026, semester: 2, semesterStart: '2027-02-01', semesterEnd: '2027-06-20', holidays: ['2027-03-08'], examStart: '', examEnd: '' };
+  assert.equal(prevHalfRow(value).key, 'prevHalf');
+  assert.deepEqual(readPrevHalf([prevHalfRow(value)]), value);
+  assert.deepEqual(prevHalfRow(null), { key: 'prevHalf', value: '' });
+  for (const bad of ['', '{', '[]', 'null', JSON.stringify({ ...value, semesterStart: 'x' }), JSON.stringify({ ...value, semester: 3 }), JSON.stringify({ ...value, holidays: 'x' })]) {
+    assert.equal(readPrevHalf([{ key: 'prevHalf', value: bad }]), null, bad);
+  }
+  assert.equal(readPrevHalf([]), null);
 });

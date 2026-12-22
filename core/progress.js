@@ -56,10 +56,9 @@ const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 // The debt of one past half: the row of halfResults + the repeat cards of this student, subject and half.
 export function debtOf(row, cards) {
-  if (row.status === 'none') return null;
   if (row.status === 'done' && row.word !== 'fail') return null;
   if (cards.some((card) => card.status === 'passed')) return null;
-  const state = row.status === 'done' ? 'fail' : FINAL_STATES[row.status];
+  const state = row.status === 'done' ? 'fail' : row.status === 'none' ? 'noExam' : FINAL_STATES[row.status];
   if (!state) return null;
   const live = cards.filter((card) => card.status !== 'cancelled')
     .sort((a, b) => cmp(a.createdAt, b.createdAt) || cmp(a.id, b.id));

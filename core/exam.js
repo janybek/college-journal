@@ -63,11 +63,20 @@ export function liveAttempts(rows) {
     .map((row) => ({ id: row.id, no: row.no, date: row.date, outcome: row.outcome, score: row.score, commission: row.commission }));
 }
 
+const lastAttempt = (attempts) => attempts.reduce((last, a) => (!last || a.no > last.no ? a : last), null);
+
+// Tries used and the next attempt of a result that is already known.
+export function triesOf(attempts, { status, word }) {
+  if (status === 'not_admitted') return { tries: 0, next: null };
+  const tries = attempts.filter((a) => a.outcome === 'score' || a.outcome === 'absent').length;
+  const last = lastAttempt(attempts);
+  const closed = (status === 'done' && word !== 'fail') || tries >= EXAM.triesMax || attempts.length >= EXAM.rowsMax;
+  return { tries, next: closed ? null : { no: (last ? last.no : 0) + 1, retake: tries > 0, commission: tries === EXAM.triesMax - 1 } };
+}
+
 export function subjectResult({ semester, admitted, attempts, scheme, penalty = 0 }) {
   if (admitted !== true) return { status: 'not_admitted', tries: 0, exam: null, total: null, word: null, next: null };
-  const tries = attempts.filter((a) => a.outcome === 'score' || a.outcome === 'absent').length;
-  let last = null;
-  for (const a of attempts) if (!last || a.no > last.no) last = a;
+  const last = lastAttempt(attempts);
   let status = 'none', exam = null, total = null, word = null;
   if (last) {
     if (last.outcome === 'score') {
@@ -79,9 +88,7 @@ export function subjectResult({ semester, admitted, attempts, scheme, penalty = 
       status = last.outcome;
     }
   }
-  const closed = (status === 'done' && word !== 'fail') || tries >= EXAM.triesMax || attempts.length >= EXAM.rowsMax;
-  const next = closed ? null : { no: (last ? last.no : 0) + 1, retake: tries > 0, commission: tries === EXAM.triesMax - 1 };
-  return { status, tries, exam, total, word, next };
+  return { status, exam, total, word, ...triesOf(attempts, { status, word }) };
 }
 
 export function checkAttempt(input, { next, last, exam, today, split }) {

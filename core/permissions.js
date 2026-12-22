@@ -36,6 +36,7 @@ const ROLE_ACTIONS = {
   'teacher.mySubjects': { teacher: true },
   'settings.get': { admin: true, dean: true, prorector: true },
   'settings.save': { admin: true, dean: true },
+  'settings.restoreHalf': { admin: true, dean: true },
   'schedule.list': { admin: true, dean: true, prorector: true },
   'schedule.generate': { admin: true, dean: true },
   'schedule.changePair': { admin: true, dean: true },

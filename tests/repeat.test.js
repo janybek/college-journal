@@ -4,6 +4,7 @@ import { DEFAULT_SCHEME, DEFAULT_SPLIT } from '../core/scoring.js';
 import {
   REPEAT, attemptsText, parseAttemptsText, snapshotOf, prevOf, canRepeat, suggestKind, enrolProblem,
   checkOrder, repeatResult, checkWorks, checkRepeatAttempt, closeState, isOverdue, shownCard, isMain,
+  cardResult,
 } from '../core/repeat.js';
 
 const S = DEFAULT_SCHEME, SP = DEFAULT_SPLIT;
@@ -166,4 +167,24 @@ test('isOverdue, shownCard, isMain', () => {
   assert.equal(shownCard([c1, c3, c2]), c2);
   assert.equal(shownCard([{ id: 'a', status: 'open', createdAt: 't' }, { id: 'b', status: 'open', createdAt: 't' }]).id, 'b');
   assert.deepEqual(['open', 'passed', 'failed', 'cancelled'].map((status) => isMain({ status })), [false, true, true, false]);
+});
+
+test('canRepeat of a past half: admitted without an exam', () => {
+  assert.equal(canRepeat({ status: 'none' }), false);
+  assert.equal(canRepeat({ status: 'none' }, { past: true }), true);
+  const none = { ...prev, status: 'none', total: null, word: null };
+  assert.equal(enrolProblem({ prev: none, kind: 'exam', cards: [], past: true }), null);
+});
+
+test('cardResult: the saved result of a closed card stays, a newer close is counted again', () => {
+  const saved = full(45, { status: 'passed', closedAt: '2027-02-01 10:00:00', finalAt: '2027-02-01 10:00:00',
+    finalSemester: 45, finalStatus: 'done', finalExam: 30, finalTotal: 75, finalWord: 'fair' });
+  const attempts = [A(1, 'score', 30)];
+  const strict = { ...S, fair: 80 };
+  assert.deepEqual(cardResult({ card: saved, attempts, scheme: strict, split: SP }),
+    { semester: 45, admitted: true, status: 'done', exam: 30, total: 75, word: 'fair', tries: 1, next: null });
+  const stale = { ...saved, finalAt: '2027-01-01 10:00:00' };
+  assert.deepEqual(cardResult({ card: stale, attempts, scheme: strict, split: SP }), repeatResult({ card: stale, attempts, scheme: strict, split: SP }));
+  const unsaved = { ...saved, finalAt: '', closedAt: '' };
+  assert.equal(cardResult({ card: unsaved, attempts, scheme: strict, split: SP }).word, 'fail');
 });

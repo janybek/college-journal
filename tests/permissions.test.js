@@ -247,3 +247,7 @@ test('home rights', () => {
   assert.deepEqual(['admin', 'dean', 'prorector', 'teacher', 'student'].map((r) => can([r], 'home.office')), [true, true, true, false, false]);
   assert.deepEqual(['admin', 'dean', 'prorector', 'teacher', 'student'].map((r) => can([r], 'home.teacher')), [false, false, false, true, false]);
 });
+
+test('academic year: only the administrator and the deanery bring the previous half back', () => {
+  assert.deepEqual(['admin', 'dean', 'prorector', 'teacher', 'student'].map((r) => can([r], 'settings.restoreHalf')), [true, true, false, false, false]);
+});
