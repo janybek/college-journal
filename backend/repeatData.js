@@ -120,7 +120,7 @@ export function studentRepeats(rows, platform, studentId) {
   return mine.map((card) => {
     const attempts = liveAttempts(byCard.get(card.id) || []);
     const result = repeatResult({ card, attempts, scheme, split });
-    const subject = rows.subjects.find((s) => s.id === card.subjectId) || { name: '' };
+    const subject = (rows.allSubjects || rows.subjects).find((s) => s.id === card.subjectId) || { name: '' };
     const prev = prevOf(card);
     return {
       subjectId: card.subjectId, subjectName: subject.name, planSemester: card.planSemester, kind: card.kind, orderNo: card.orderNo, orderDate: card.orderDate,

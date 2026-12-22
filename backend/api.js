@@ -2,6 +2,7 @@ import { AppError } from '../core/errors.js';
 import { readToken, passwordVersion } from '../core/auth.js';
 import { actionKind, can } from '../core/permissions.js';
 import { USER_TABLES, isUsable, rolesOf } from './users.js';
+import { ALL_YEARS, yearView } from './yearView.js';
 import { authHandlers } from './handlers/auth.js';
 import { dirHandlers } from './handlers/dir.js';
 import { importHandlers } from './handlers/import.js';
@@ -98,7 +99,15 @@ function dispatch(request, ctx) {
   }
   const handler = Object.prototype.hasOwnProperty.call(handlers, action) ? handlers[action] : null;
   if (!handler) throw new AppError('bad_request');
-  return handler(data, ctx, user);
+  if (ALL_YEARS.includes(action)) return handler(data, ctx, user);
+  const store = yearView(ctx.store);
+  try {
+    return handler(data, { ...ctx, store }, user);
+  } catch (error) {
+    // What a subject of another year hides answers so, not "not found".
+    if (error instanceof AppError && error.code === 'not_found' && store.hides(data)) throw new AppError('past_year');
+    throw error;
+  }
 }
 
 // Never throws. Always returns { ok, data | error, serverTime }.

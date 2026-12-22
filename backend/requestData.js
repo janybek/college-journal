@@ -12,6 +12,7 @@ import { LEDGER_TABLES, examRowsOf, readLedgerRows } from './ledgerData.js';
 import { writeExamResult } from './examData.js';
 import { applyPoints } from './workGrade.js';
 import { srsClosed } from './workData.js';
+import { everyYear } from './yearView.js';
 
 export const REQUEST_TABLES = [...LEDGER_TABLES, 'requests'];
 const VIEW_TABLES = ['requests', 'subjects', 'groups', 'staff', 'students', 'pairs', 'assignments', 'examAttempts'];
@@ -33,6 +34,13 @@ function actorOf(rows, user) {
   const row = rows.staff.find((s) => s.id === user.id);
   if (!row || row.active !== true) return null;
   return { id: row.id, roles: String(row.roles).split(',').map((r) => r.trim()).filter((r) => r !== '') };
+}
+
+// The rows that name the subjects, pairs and assignments of `requests`: a subject of another year takes the sheets of every year.
+function named(store, rows, requests) {
+  const shown = new Set(rows.subjects.map((s) => s.id));
+  if (requests.every((r) => shown.has(r.subjectId))) return rows;
+  return { ...rows, subjects: everyYear(store, 'subjects'), pairs: everyYear(store, 'pairs'), assignments: everyYear(store, 'assignments') };
 }
 
 // The request as the answer shows it: field by field, names of deleted people and subjects are empty.
@@ -150,17 +158,19 @@ export function createRequest(store, platform, data, user) {
 export function myRequests(store, platform, user) {
   const rows = readRows(store, VIEW_TABLES);
   const actor = actorOf(rows, user);
-  const led = new Set(rows.subjects.filter((s) => s.teacherId === user.id).map((s) => s.id));
+  const led = new Set(everyYear(store, 'subjects').filter((s) => s.teacherId === user.id).map((s) => s.id));
   const list = rows.requests.filter((r) => r.authorId === user.id && led.has(r.subjectId))
     .sort((a, b) => cmp(b.createdAt, a.createdAt) || cmp(b.id, a.id)).slice(0, REQUEST.listMax);
-  return { today: localDate(platform.now()), requests: list.map((r) => requestView(rows, r, actor)) };
+  const names = named(store, rows, list);
+  return { today: localDate(platform.now()), requests: list.map((r) => requestView(names, r, actor)) };
 }
 
 // 'request.queue' {} -> { today, waiting, requests }: every request, the open ones first (the oldest on top), then the closed ones (the newest on top).
 export function requestQueue(store, platform, user) {
   const rows = readRows(store, VIEW_TABLES);
   const actor = actorOf(rows, user);
-  const views = rows.requests.map((r) => ({ r, view: requestView(rows, r, actor) }));
+  const names = named(store, rows, rows.requests);
+  const views = rows.requests.map((r) => ({ r, view: requestView(names, r, actor) }));
   const open = views.filter((v) => isOpen(v.r)).sort((a, b) => cmp(a.r.createdAt, b.r.createdAt) || cmp(a.r.id, b.r.id));
   const shut = views.filter((v) => !isOpen(v.r)).sort((a, b) => cmp(b.r.closedAt || b.r.createdAt, a.r.closedAt || a.r.createdAt) || cmp(b.r.id, a.r.id));
   return {
@@ -228,7 +238,7 @@ export function decideRequest(store, platform, data, user) {
   const signed = onDean ? { deanBy: user.id, deanAt: at } : { finalBy: user.id, finalAt: at };
   const save = (patch, stale) => {
     const [saved] = store.updateMany('requests', [{ id: request.id, patch }]);
-    return { request: requestView({ ...rows, requests: rows.requests.map((r) => (r.id === saved.id ? saved : r)) }, saved, actor), stale };
+    return { request: requestView({ ...named(store, rows, [saved]), requests: rows.requests.map((r) => (r.id === saved.id ? saved : r)) }, saved, actor), stale };
   };
 
   if (data.verdict === 'reject') {
@@ -251,5 +261,5 @@ export function withdrawRequest(store, platform, data, user) {
   if (request.authorId !== user.id) throw new AppError('forbidden');
   if (!isOpen(request)) throw new AppError('request_closed');
   const [saved] = store.updateMany('requests', [{ id: request.id, patch: { status: 'withdrawn', closedAt: localDateTime(platform.now()) } }]);
-  return { request: requestView({ ...rows, requests: rows.requests.map((r) => (r.id === saved.id ? saved : r)) }, saved, actorOf(rows, user)) };
+  return { request: requestView({ ...named(store, rows, [saved]), requests: rows.requests.map((r) => (r.id === saved.id ? saved : r)) }, saved, actorOf(rows, user)) };
 }

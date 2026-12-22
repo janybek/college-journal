@@ -77,7 +77,7 @@ test('subjects.add: one discipline, several groups, each with its teacher; all o
   reset();
   const done = call('subjects.add', { disciplineId: ds, name: 'Руками', items: [{ groupId: g1, teacherId: staff.teacher1 }, { groupId: g2, teacherId: staff.teacher2, name: 'Руками' }] }, dean).data;
   assert.deepEqual(done.rows.map((s) => [s.name, s.disciplineId, s.groupId, s.teacherId, s.scheme]), [['Информатика', ds, g1, staff.teacher1, 'A'], ['Информатика', ds, g2, staff.teacher2, 'A']]);
-  assert.deepEqual([lists, writes, calls.insert || 0], [{ subjects: 1, staff: 1, groups: 1, disciplines: 1 }, { 'insertMany:subjects': 1 }, 0]);
+  assert.deepEqual([lists, writes, calls.insert || 0], [{ subjects: 1, staff: 1, groups: 1, disciplines: 1, settings: 1 }, { 'insertMany:subjects': 1 }, 0]);      // settings: the year of the new subjects
   assert.deepEqual(call('subjects.add', { disciplineId: 'ds_x', items: [{ groupId: g1, teacherId: staff.teacher1 }] }, dean).error.fields[0], { index: 0, field: 'disciplineId', code: 'bad_ref' });
   for (const data of [{ disciplineId: 5, items: [] }, { disciplineId: ds, items: [] }, { disciplineId: ds, items: 'x' }, { disciplineId: ds, items: [5] }, { disciplineId: ds, items: Array(31).fill({ groupId: g1, teacherId: staff.teacher1 }) }]) {
     assert.deepEqual(call('subjects.add', data, dean).error, { code: 'bad_request' });

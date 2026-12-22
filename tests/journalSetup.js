@@ -121,7 +121,8 @@ export function setup({ makeStore = (schema, platform) => createMemoryStore(sche
     attendance: store.list('attendance'), checkins: store.list('checkins'), changeLog: store.list('changeLog'), pairs: store.list('pairs'),
     assignments: store.list('assignments'), submissions: store.list('submissions'), files: store.list('files'), unitResults: store.list('unitResults'),
     closures: store.list('closures'), requests: store.list('requests'), announcements: store.list('announcements'), stateExams: store.list('stateExams'),
-    stateExamResults: store.list('stateExamResults'), subjectExams: store.list('subjectExams'), examAttempts: store.list('examAttempts'), repeats: store.list('repeats'), repeatAttempts: store.list('repeatAttempts'), settings: store.list('settings'),
+    stateExamResults: store.list('stateExamResults'), subjects: store.list('subjects'), weekTemplate: store.list('weekTemplate'), topics: store.list('topics'),
+    syllabi: store.list('syllabi'), finalResults: store.list('finalResults'), subjectExams: store.list('subjectExams'), examAttempts: store.list('examAttempts'), repeats: store.list('repeats'), repeatAttempts: store.list('repeatAttempts'), settings: store.list('settings'),
     disk: files ? files.names() : [],
   }));
 
@@ -190,10 +191,25 @@ export function setup({ makeStore = (schema, platform) => createMemoryStore(sche
   const repeatTry = (repeatId, over = {}) => store.insert('repeatAttempts', {
     repeatId, no: 1, date: '2027-01-15', outcome: 'score', score: 30, commission: '', updatedBy: ids.teacher1, updatedAt: '2027-01-15 12:00:00', ...over,
   }).id;
+  // a subject of the last study year, written straight into the store: its line of the week template, a held pair, a planned one still ahead,
+  // an assignment and a closed unit
+  const pastYear = () => {
+    const sbOld = store.insert('subjects', { name: 'Информатика', disciplineId: ds1, groupId: g1, teacherId: ids.teacher1, scheme: 'A', year: 2025 }).id;
+    const line = store.insert('weekTemplate', { weekday: 3, slot: 1, subjectId: sbOld, roomId: '' }).id;
+    const pair = (date, status) => store.insert('pairs', {
+      date, slot: 1, startTime: '08:00', subjectId: sbOld, groupId: g1, teacherId: ids.teacher1, roomId: '', status, topicId: '', changed: false, substitute: false,
+    }).id;
+    const held = pair('2026-03-04', 'closed');
+    const planned = pair('2026-12-02', 'planned');
+    mark(held, 'a1', 'present', 5, '2026-03-04 08:10:00');
+    const assignment = task({ subjectId: sbOld, unit: 1, createdAt: '2026-03-04 12:00:00', dueAt: '2026-03-20 23:59:00' });
+    const closure = closeUnit(1, { subjectId: sbOld, closedAt: '2026-05-30 12:00:00' });
+    return { sbOld, line, held, planned, assignment, closure };
+  };
   // the second half of the year through the real settings.save of the deanery; returns its response
   const switchSemester = () => {
     at('2027-01-11');
-    return call('settings.save', { settings: { semesterStart: '2027-01-11', semesterEnd: '2027-05-30', holidays: [], bells: DEFAULT_BELLS, semester: 2 } }, t.dean);
+    return call('settings.save', { settings: { semesterStart: '2027-01-11', semesterEnd: '2027-05-30', holidays: [], bells: DEFAULT_BELLS, semester: 2 }, confirm: true }, t.dean);
   };
 
   const mark = (pairId, key, status, activity, markedAt, extra = {}) => store.insert('attendance', {
@@ -210,7 +226,7 @@ export function setup({ makeStore = (schema, platform) => createMemoryStore(sche
 
   return {
     store, spy: { lists: spied.lists, writes: spied.writes, reset: spied.reset }, platform, call, t, at, tick, running, snapshot, ids, mark, pairOf, files, task, attempt,
-    closeUnit, request, unitNumbers, allUnits, examHead, examRow, closeFinal, failed, repeatCard, repeatTry, switchSemester,
+    closeUnit, request, unitNumbers, allUnits, examHead, examRow, closeFinal, failed, repeatCard, repeatTry, switchSemester, pastYear,
     a1: ids.a1, a2: ids.a2, a3: ids.a3, a4: ids.a4, b1: ids.b1, g1, g2, ds1, ds2, sb1, sb2, p0901, p0908, p0915, p0922, q0904, q0911, syllabusId,
   };
 }

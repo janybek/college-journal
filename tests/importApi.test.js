@@ -155,7 +155,8 @@ test('a subjects import that changes the teacher re-lays the group and hands it 
   const done = call('import.apply', { table: 'subjects', cells: [['Дисциплина', 'Преподаватель', 'Группа'], ['Информатика', 'tea2', '01-1']] }, dean).data;
   store.list = list;
   assert.deepEqual([done.updated, done.errors], [1, []]);
-  for (const [table, n] of Object.entries(lists)) assert.equal(n, 1, table);
+  // the year filter reads the subjects once more after the import has written them
+  for (const [table, n] of Object.entries(lists)) assert.equal(n, table === 'subjects' ? 2 : 1, table);
   assert.deepEqual(lessons(), [[false, '', null], [false, '', null], [false, '', null], [false, '', null]]);   // NO_LESSON on every pair that is not held
   assert.deepEqual(store.list('pairs').map((p) => p.teacherId === t2), [true, true, true, true]);              // the future pairs follow the new teacher (I1)
 });
