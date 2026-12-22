@@ -13,8 +13,10 @@ import { writeExamResult } from './examData.js';
 import { applyPoints } from './workGrade.js';
 import { srsClosed } from './workData.js';
 import { everyYear } from './yearView.js';
+import { refreshFinal } from './finalData.js';
+import { savedFinal } from './savedFinals.js';
 
-export const REQUEST_TABLES = [...LEDGER_TABLES, 'requests'];
+export const REQUEST_TABLES = [...LEDGER_TABLES, 'requests'];       // create and decide also read the saved results
 const VIEW_TABLES = ['requests', 'subjects', 'groups', 'staff', 'students', 'pairs', 'assignments', 'examAttempts'];
 const UNIT_KINDS = ['current', 'self', 'control'];
 
@@ -104,6 +106,7 @@ function inspect(rows, view, subject, t) {
   if (t.kind === 'work') {
     const assignment = typeof t.assignmentId === 'string' ? rows.assignments.find((a) => a.id === t.assignmentId && a.subjectId === subject.id) : undefined;
     if (!assignment) throw new AppError('not_found');
+    if ((assignment.planSemester ?? null) !== planSemester) throw new AppError('past_half');
     if (!srsClosed(rows, assignment)) throw new AppError('not_needed');
     const current = currentAttempt(rows.submissions.filter((r) => r.assignmentId === assignment.id && r.studentId === student.id));
     const value = parsePointsText(t.after);
@@ -121,9 +124,18 @@ function inspect(rows, view, subject, t) {
   return { now: examText(last), after: examText(result), attemptId: last.id, unit: null, attempt: last, result };
 }
 
+// Where the final sheet is saved, a request must reach it: its student and its unit are on the saved rows.
+function checkSaved(rows, subject, planSemester, studentId, unit) {
+  const saved = savedFinal(rows, subject.id, planSemester);
+  if (!saved) return;
+  const row = saved.byStudent.get(studentId);
+  if (!row) throw bad('studentId', 'bad_ref');
+  if (unit !== null && !JSON.parse(row.units || '[]').some((u) => u.unit === unit)) throw bad('unit', 'bad_value');
+}
+
 // 'request.create' { kind, subjectId, unit, pairId, assignmentId, studentId, before, after, reason } -> { request }
 export function createRequest(store, platform, data, user) {
-  const rows = { ...readLedgerRows(store, platform), requests: store.list('requests') };
+  const rows = { ...readLedgerRows(store, platform), requests: store.list('requests'), finalResults: store.list('finalResults') };
   if (!REQUEST_KINDS.includes(data.kind) || typeof data.before !== 'string' || typeof data.after !== 'string') throw new AppError('bad_request');
   const subject = typeof data.subjectId === 'string' ? rows.subjects.find((s) => s.id === data.subjectId) : undefined;
   if (!subject) throw new AppError('not_found');
@@ -132,6 +144,7 @@ export function createRequest(store, platform, data, user) {
   if (!view.subject.hasSyllabus) throw new AppError('no_syllabus');
 
   const found = inspect(rows, view, subject, data);
+  checkSaved(rows, subject, view.subject.planSemester, data.studentId, found.unit ?? null);
   if (data.before !== found.now) throw bad('before', 'changed');
   if (found.after === found.now) throw bad('after', 'same');
   const code = checkReason(data.reason);
@@ -187,6 +200,7 @@ function recheck(rows, platform, request, user) {
     const view = journalView(rows, platform, subject.id, user);
     if (!view.subject.hasSyllabus || view.subject.planSemester !== (request.planSemester ?? null)) return null;
     const found = inspect(rows, view, subject, request);
+    checkSaved(rows, subject, view.subject.planSemester, request.studentId, found.unit ?? null);
     if (found.now !== request.before || found.attemptId !== (request.attemptId || '')) return null;
     return { subject, found };
   } catch (error) {
@@ -195,36 +209,48 @@ function recheck(rows, platform, request, user) {
   }
 }
 
-// The data, then the rows of the change log, then the state of the request: in this order, in one request.
-function applyRequest(store, request, { subject, found }, at) {
+const put = (list, row) => (list.some((r) => r.id === row.id) ? list.map((r) => (r.id === row.id ? row : r)) : [...list, row]);
+
+// The data, then the rows of the change log, the saved result, and then the state of the request: in this order, in one request.
+function applyRequest(store, platform, rows, request, { subject, found }, at) {
   const studentId = request.studentId;
   const actorId = request.authorId;
   const entry = {
     at, actorId, subjectId: subject.id, pairId: '', assignmentId: '', studentId, unit: request.unit ?? null, reason: request.reason, late: true, requestId: request.id,
   };
   let log;
+  let after;                  // `rows` with what is written here
+  let changes = [];           // the fields of the saved result the request names
   if (request.kind === 'mark') {
     const existing = new Map(found.existing ? [[studentId, found.existing]] : []);
-    writeMarks(store, { pair: found.pair, subject, items: [{ studentId, ...found.next }], existing, actorId, at });
+    const written = writeMarks(store, { pair: found.pair, subject, items: [{ studentId, ...found.next }], existing, actorId, at });
+    after = { ...rows, attendance: [...written.inserted, ...written.updated].reduce(put, rows.attendance) };
+    if (found.unit !== null) changes = [{ unit: found.unit, field: 'current' }];
     log = markChanges(found.old, found.next).map((c) => ({ ...entry, entity: 'mark', pairId: found.pair.id, ...c }));
   } else if (UNIT_KINDS.includes(request.kind)) {
-    const { old } = writeUnitResult(store, { rows: found.rows, subject, planSemester: request.planSemester ?? null, unit: request.unit, studentId, field: request.kind, value: found.value, actorId, at });
+    const { old, row } = writeUnitResult(store, { rows: rows.unitResults, subject, planSemester: request.planSemester ?? null, unit: request.unit, studentId, field: request.kind, value: found.value, actorId, at });
+    after = { ...rows, unitResults: put(rows.unitResults, row) };
+    changes = [{ unit: request.unit, field: request.kind }];
     log = [{ ...entry, entity: 'unit', field: request.kind, before: pointsText(old), after: pointsText(found.value) }];
   } else if (request.kind === 'work') {
     const done = applyPoints(store, { assignment: found.assignment, studentId, current: found.current, points: found.value, actorId, at });
+    after = { ...rows, submissions: put(rows.submissions, done.row) };
+    changes = [{ unit: found.unit, field: 'self' }];
     const work = { ...entry, entity: 'work', assignmentId: found.assignment.id };
     log = [{ ...work, field: 'points', before: pointsText(done.before), after: pointsText(found.value) }];
     if (done.created || done.statusBefore !== 'checked') log.push({ ...work, field: 'status', before: done.statusBefore, after: 'checked' });
   } else {
-    const { before } = writeExamResult(store, { attempt: found.attempt, result: found.result, actorId, at });
+    const { before, row } = writeExamResult(store, { attempt: found.attempt, result: found.result, actorId, at });
+    after = { ...rows, examAttempts: put(rows.examAttempts, row) };
     log = [{ ...entry, entity: 'subjectExam', field: 'try' + found.attempt.no, before, after: examText(found.result), unit: null }];
   }
   if (log.length > 0) store.insertMany('changeLog', log);
+  refreshFinal(store, platform, after, { subject, planSemester: request.planSemester ?? null, studentId, changes, at });
 }
 
 // 'request.decide' { requestId, step, verdict, note } -> { request, stale }
 export function decideRequest(store, platform, data, user) {
-  const rows = { ...readLedgerRows(store, platform), requests: store.list('requests') };
+  const rows = { ...readLedgerRows(store, platform), requests: store.list('requests'), finalResults: store.list('finalResults') };
   const request = typeof data.requestId === 'string' ? rows.requests.find((r) => r.id === data.requestId) : undefined;
   if (!request) throw new AppError('not_found');
   if (!isOpen(request)) throw new AppError('request_closed');
@@ -249,7 +275,7 @@ export function decideRequest(store, platform, data, user) {
   const found = recheck(rows, platform, request, user);
   if (!found) return save({ status: 'stale', closedAt: at }, true);
   if (onDean) return save({ status: 'prorector', ...signed }, false);
-  applyRequest(store, request, { subject: found.subject, found: { ...found.found, rows: rows.unitResults } }, at);
+  applyRequest(store, platform, rows, request, found, at);
   return save({ status: 'applied', closedAt: at, ...signed }, false);
 }
 

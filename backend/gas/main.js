@@ -6,6 +6,7 @@ import { createSheetsStore, ensureSheets } from '../store/sheetsStore.js';
 import { createGasPlatform } from '../platform/gasPlatform.js';
 import { applySchemeUpgrade } from '../schemeUpgrade.js';
 import { applyLinesUpgrade } from '../linesUpgrade.js';
+import { applyYearUpgrade } from '../yearUpgrade.js';
 import { linkSubjects } from '../subjectData.js';
 
 // Apps Script entry points. Apps Script globals (SpreadsheetApp, ContentService, ...) are used directly.
@@ -91,6 +92,7 @@ export function setup() {
   const store = createSheetsStore(SCHEMA, platform, spreadsheet, withLock);
   applySchemeUpgrade(store);
   applyLinesUpgrade(store, platform);
+  applyYearUpgrade(store, platform);
   let adminTempPassword = null;
   if (store.list('staff').length === 0) {
     adminTempPassword = generateTempPassword(platform);

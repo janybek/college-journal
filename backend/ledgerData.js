@@ -8,6 +8,10 @@ import { compareNames } from '../core/names.js';
 import { checkReason } from '../core/journal.js';
 import { FINAL_UNIT, activeClosure, closeProblems, closedUnitsOf } from '../core/ledger.js';
 import { finalProblems, liveAttempts, subjectResult } from '../core/exam.js';
+import { finalFields, rulesText } from '../core/finals.js';
+import { readScheme, readSplit } from '../core/scoring.js';
+import { yearOf } from '../core/year.js';
+import { finalWords, saveFinal } from './savedFinals.js';
 import { settleLessons } from './lessonSettle.js';
 import { JOURNAL_TABLES, journalView, lastOf, viewerOf } from './journalData.js';
 import { attemptsOfCard, repeatMark, shownCard } from './repeatData.js';
@@ -206,8 +210,26 @@ export function closeFinal(store, platform, data, user) {
   }
 
   const at = localDateTime(platform.now());
-  const inserted = store.insertMany('closures', [{ subjectId: subject.id, planSemester: ledger.subject.planSemester, unit: FINAL_UNIT, closedBy: user.id, closedAt: at, reopenedBy: '', reopenedAt: '' }]);
+  const rules = { scheme: readScheme(rows.settings), split: readSplit(rows.settings) };
+  const inserted = store.insertMany('closures', [{
+    subjectId: subject.id, planSemester: ledger.subject.planSemester, unit: FINAL_UNIT, closedBy: user.id, closedAt: at, reopenedBy: '', reopenedAt: '',
+    rules: rulesText(rules.scheme, rules.split),
+  }]);
   store.insertMany('changeLog', [logEntry(at, user, subject, null, 'final', 'open', 'closed')]);
+
+  // the saved results: one row of every student of the sheet, with the numbers of the journal
+  const { results } = journalView(rows, platform, subject.id, user);
+  const settings = readSettings(rows.settings);
+  saveFinal(store, {
+    subject, closure: inserted[0], rules, year: yearOf(settings.semesterStart), half: settings.semester, words: finalWords(rows, subject, settings.semester), at,
+    students: ledger.students.map((s) => {
+      const r = results[s.id];
+      return {
+        studentId: s.id, left: s.left, examDate: ledger.exam.date, examiner: ledger.exam.examiner,
+        ...finalFields({ units: r.units, semester: r.semester, admitted: r.admitted, attempts: s.attempts, rules }),
+      };
+    }),
+  });
   return { ledger: ledgerView({ ...rows, closures: [...rows.closures, ...inserted] }, platform, subject.id, user) };
 }
 

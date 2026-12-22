@@ -127,7 +127,7 @@ const BLOCKERS = {
     ['attendance', (r) => r.studentId === id], ['checkins', (r) => r.studentId === id], ['unitResults', (r) => r.studentId === id], ['changeLog', (r) => r.studentId === id],
     ['submissions', (r) => r.studentId === id], ['files', (r) => r.ownerId === id],
     ['requests', (r) => r.studentId === id], ['stateExamResults', (r) => r.studentId === id], ['examAttempts', (r) => r.studentId === id],
-    ['repeats', (r) => r.studentId === id],
+    ['repeats', (r) => r.studentId === id], ['finalResults', (r) => r.studentId === id],
   ],
   staff: (id) => [
     ['subjects', (r) => r.teacherId === id], ['pairs', (r) => r.teacherId === id], ['syllabi', (r) => r.teacherId === id],
@@ -141,7 +141,7 @@ const BLOCKERS = {
   ],
   subjects: (id) => [['weekTemplate', (r) => r.subjectId === id], ['pairs', (r) => r.subjectId === id], ['unitResults', (r) => r.subjectId === id], ['assignments', (r) => r.subjectId === id],
     ['closures', (r) => r.subjectId === id], ['requests', (r) => r.subjectId === id], ['subjectExams', (r) => r.subjectId === id], ['examAttempts', (r) => r.subjectId === id],
-    ['repeats', (r) => r.subjectId === id],
+    ['repeats', (r) => r.subjectId === id], ['finalResults', (r) => r.subjectId === id],
   ],
   rooms: (id) => [['weekTemplate', (r) => r.roomId === id], ['pairs', (r) => r.roomId === id]],
 };

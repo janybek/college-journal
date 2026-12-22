@@ -1,0 +1,94 @@
+// The upgrade of the base at the start of a server: the year of the subjects made before, the saved results of the final sheets closed
+// before and what an earlier version wrote after a saving (a rollback). A second run writes nothing. No Node or Apps Script objects here.
+import { AppError } from '../core/errors.js';
+import { localDateTime } from '../core/dates.js';
+import { readSettings } from '../core/settings.js';
+import { readScheme, readSplit } from '../core/scoring.js';
+import { semesterHalf } from '../core/syllabus.js';
+import { FINAL_UNIT, activeClosure } from '../core/ledger.js';
+import { finalFields } from '../core/finals.js';
+import { halfOrder, yearOf } from '../core/year.js';
+import { LEDGER_TABLES, examRowsOf } from './ledgerData.js';
+import { pairKeyOf } from './journalData.js';
+import { countHalf, refreshFinal } from './finalData.js';
+import { finalWords, saveFinal, savedFinal } from './savedFinals.js';
+
+const UNIT_KINDS = ['current', 'self', 'control'];
+
+// The field of the saved row that an applied request names; a mark without a unit and an exam name none.
+function changeOf(rows, request) {
+  if (UNIT_KINDS.includes(request.kind)) return { unit: request.unit, field: request.kind };
+  if (request.kind === 'work') return { unit: request.unit, field: 'self' };
+  if (request.kind !== 'mark') return null;
+  const pair = rows.pairs.find((p) => p.id === request.pairId);
+  const key = pair ? pairKeyOf(rows, pair) : null;
+  return key ? { unit: key.unit, field: 'current' } : null;
+}
+
+// -> { subjects, finals, refreshed, repeats }: the rows written
+export function applyYearUpgrade(store, platform) {
+  const run = () => upgrade(store, platform);
+  return typeof store.transaction === 'function' ? store.transaction(run) : run();
+}
+
+function upgrade(store, platform) {
+  const done = { subjects: 0, finals: 0, refreshed: 0, repeats: 0 };
+  const rows = {};
+  for (const table of [...LEDGER_TABLES, 'finalResults', 'requests']) rows[table] = store.list(table);
+  const settings = readSettings(rows.settings);
+  const now = { year: yearOf(settings.semesterStart), semester: settings.semester };
+  const at = localDateTime(platform.now());
+
+  const fresh = now.year === null ? [] : rows.subjects.filter((s) => s.year === null);
+  if (fresh.length > 0) {
+    store.updateMany('subjects', fresh.map((s) => ({ id: s.id, patch: { year: now.year } })));
+    rows.subjects = rows.subjects.map((s) => (s.year === null ? { ...s, year: now.year } : s));
+    done.subjects = fresh.length;
+  }
+
+  const rules = { scheme: readScheme(rows.settings), split: readSplit(rows.settings) };
+  for (const closure of rows.closures) {
+    if (closure.unit !== FINAL_UNIT || closure.reopenedAt !== '' || closure.rules) continue;
+    const subject = rows.subjects.find((s) => s.id === closure.subjectId);
+    if (!subject) continue;
+    const planSemester = closure.planSemester ?? null;
+    const half = planSemester === null ? settings.semester : semesterHalf(planSemester);
+    let { year } = subject;
+    // a half that has not come yet this year was closed a year ago
+    if (now.year !== null && year !== null && halfOrder({ year, semester: half }) > halfOrder(now)) year -= 1;
+    const { head } = examRowsOf(rows, subject.id, planSemester);
+    const students = [...countHalf(rows, platform, subject, planSemester, rules)].filter(([, n]) => n.traced).map(([studentId, n]) => {
+      const student = rows.students.find((s) => s.id === studentId);
+      return {
+        studentId, left: !student || student.active !== true || student.groupId !== subject.groupId,
+        examDate: head ? head.date : '', examiner: head ? head.examiner : '',
+        ...finalFields({ units: n.units, semester: n.semester, admitted: n.admitted, attempts: n.attempts, rules }),
+      };
+    });
+    done.finals += saveFinal(store, { subject, closure, students, rules, year, half, words: finalWords(rows, subject, half), at }).length;
+  }
+
+  // Attempts and applied requests written after a saving by a version that does not know the saved rows.
+  rows.closures = store.list('closures');
+  rows.finalResults = store.list('finalResults');
+  for (const row of rows.finalResults) {
+    const planSemester = row.planSemester ?? null;
+    const closure = activeClosure(rows.closures, row.subjectId, planSemester, FINAL_UNIT);
+    if (!closure || closure.id !== row.closureId) continue;
+    const mine = (r) => r.studentId === row.studentId && r.subjectId === row.subjectId && (r.planSemester ?? null) === planSemester;
+    const requests = rows.requests.filter((r) => mine(r) && r.status === 'applied' && r.closedAt >= row.savedAt);
+    if (requests.length === 0 && !rows.examAttempts.some((r) => mine(r) && r.updatedAt >= row.savedAt)) continue;
+    const subject = rows.subjects.find((s) => s.id === row.subjectId);
+    if (!subject || !savedFinal(rows, subject.id, planSemester)) continue;
+    // shortcut: what cannot reach the saved row (a unit not on the sheet, a student who left the journal) is passed over,
+    // a refusal here would stop the start of the server
+    const kept = new Set(JSON.parse(row.units || '[]').map((u) => u.unit));
+    const changes = requests.map((r) => changeOf(rows, r)).filter((c) => c && kept.has(c.unit));
+    try {
+      if (refreshFinal(store, platform, rows, { subject, planSemester, studentId: row.studentId, changes, at }) !== row) done.refreshed += 1;
+    } catch (error) {
+      if (!(error instanceof AppError)) throw error;
+    }
+  }
+  return done;
+}

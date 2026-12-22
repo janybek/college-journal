@@ -7,6 +7,8 @@ import { checkReason } from '../core/journal.js';
 import { EXAM, checkAttempt, checkHead, checkResult, examText } from '../core/exam.js';
 import { lastOf, viewerOf } from './journalData.js';
 import { examRowsOf, findSubject, isOwner, ledgerView, readLedgerRows } from './ledgerData.js';
+import { refreshFinal } from './finalData.js';
+import { savedFinal } from './savedFinals.js';
 
 const invalid = (fields) => new AppError('invalid', { fields });
 
@@ -140,17 +142,23 @@ export function addAttempt(store, platform, data, user) {
   const { date, outcome, score, commission } = checked.value;
   const at = localDateTime(platform.now());
   const { planSemester } = ledger.subject;
+  rows.finalResults = store.list('finalResults');
+  // who is not on the saved sheet (came after the closing) has no retake on it
+  const saved = savedFinal(rows, subject.id, planSemester);
+  if (saved && !saved.byStudent.has(student.id)) throw invalid([{ field: 'studentId', code: 'bad_ref' }]);
   const inserted = store.insertMany('examAttempts', [{
     subjectId: subject.id, planSemester, studentId: student.id, no: next.no, date, outcome, score: outcome === 'score' ? score : null, commission, updatedBy: user.id, updatedAt: at,
   }]);
   store.insertMany('changeLog', [logRow(at, user, subject, student.id, 'try' + next.no, '', examText(inserted[0]), '')]);
-  return { ledger: ledgerView({ ...rows, examAttempts: [...rows.examAttempts, ...inserted] }, platform, subject.id, user) };
+  const after = { ...rows, examAttempts: [...rows.examAttempts, ...inserted] };
+  refreshFinal(store, platform, after, { subject, planSemester, studentId: student.id, changes: [], at });
+  return { ledger: ledgerView(after, platform, subject.id, user) };
 }
 
-// For the request of the exam (task 14): the live row of the attempt gets the new result. -> { before }
+// For the request of the exam (task 14): the live row of the attempt gets the new result. -> { before, row }
 export function writeExamResult(store, { attempt, result, actorId, at }) {
   const before = examText(attempt);
   const patch = { outcome: result.outcome, score: result.outcome === 'score' ? result.score : null, updatedBy: actorId, updatedAt: at };
-  store.updateMany('examAttempts', [{ id: attempt.id, patch }]);
-  return { before };
+  const [row] = store.updateMany('examAttempts', [{ id: attempt.id, patch }]);
+  return { before, row };
 }

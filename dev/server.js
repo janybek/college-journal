@@ -6,6 +6,7 @@ import { SCHEMA } from '../core/schema.js';
 import { createFileStore } from '../backend/store/fileStore.js';
 import { applySchemeUpgrade } from '../backend/schemeUpgrade.js';
 import { applyLinesUpgrade } from '../backend/linesUpgrade.js';
+import { applyYearUpgrade } from '../backend/yearUpgrade.js';
 import { createNodePlatform } from '../backend/platform/nodePlatform.js';
 import { handleRequest } from '../backend/api.js';
 import { createLoginGuard } from '../core/loginGuard.js';
@@ -125,6 +126,7 @@ export async function startDevServer({ port = 5273, dataFile = DATA_FILES.demo, 
   const filesDir = path.join(path.dirname(dataPath), mode === 'empty' ? EMPTY_FILES_DIR : seederFor(dataPath, mode) === seedAdmin ? 'real-files' : FILES_DIR);
   const files = createDiskFiles(filesDir);
   if (fresh) seederFor(dataPath, mode)(store, platform, files, { progress: true });
+  else applyYearUpgrade(store, platform);       // a fresh file is upgraded by its seed
   if (lessonNow && fresh && mode !== 'real' && seederFor(dataPath, mode) === seed) prepareLessonNow(store, platform);
   sweepFiles({ store, dir: filesDir, nowMs: platform.now() });
   const ctx = { store, platform, files, loginGuard: createLoginGuard(), log: (error) => console.error(error) };
