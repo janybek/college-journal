@@ -348,7 +348,7 @@ test('a closed unit stays closed when the half of the year is switched', () => {
   s.unitNumbers();
   s.closeUnit(1);
   const cur = s.call('settings.get', {}, s.t.dean).data.settings;
-  assert.equal(s.call('settings.save', { settings: { ...cur, semester: 2 } }, s.t.dean).ok, true);
+  assert.equal(s.call('settings.save', { settings: { ...cur, semester: 2 }, confirm: true }, s.t.dean).ok, true);
   const before = s.snapshot();
   assert.equal(s.call('journal.savePair', markOf(s, s.p0901), s.t.dean).error.code, 'unit_closed');
   assert.equal(s.call('journal.reopenPair', { pairId: s.p0901, reason: 'x' }, s.t.dean).error.code, 'unit_closed');

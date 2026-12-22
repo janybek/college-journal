@@ -62,10 +62,14 @@ const restartMovesNothing = (s) => {
   assert.equal(JSON.stringify(rowsOf(s)), before);
 };
 
+// settings.save stamps the year: the base of the version before the year of the subjects has none
+const noYears = (s) => { for (const x of s.store.list('subjects')) s.store.update('subjects', x.id, { year: null }); };
+
 for (const [name, makeStore] of STORES) {
   test(`${name}: the sheets closed before get rows with the numbers of the ledger; the second run writes nothing`, () => {
     const s = fixture(makeStore);
     const fresh = s.store.insert('students', { fullName: 'Вымышленный Новичок', groupId: s.g1, cardNo: 'N1', passwordHash: 'x', lang: 'ky', active: true }).id;
+    noYears(s);
     assert.deepEqual(applyYearUpgrade(s.store, s.platform), { ...NOTHING, subjects: 2, finals: 3 });
     assert.deepEqual(s.store.list('subjects').map((x) => x.year), [2026, 2026]);
     assert.equal(rowsOf(s).some((r) => r.studentId === fresh), false);
@@ -118,6 +122,7 @@ test('a reopened final sheet gets nothing; a closing without traces gets the rul
   s.closeUnit(0, { reopenedAt: '2026-12-16 13:00:00', reopenedBy: s.ids.admin });
   const empty = s.store.insert('closures', { subjectId: s.sb2, planSemester: 1, unit: 0, closedBy: s.ids.teacher2, closedAt: '2026-12-16 12:00:00', reopenedBy: '', reopenedAt: '' });
   s.store.removeMany('attendance', s.store.list('attendance').map((r) => r.id));
+  noYears(s);
   assert.deepEqual(applyYearUpgrade(s.store, s.platform), { ...NOTHING, subjects: 2 });
   assert.notEqual(s.store.get('closures', empty.id).rules, '');
   assert.deepEqual([rowsOf(s), applyYearUpgrade(s.store, s.platform)], [[], NOTHING]);

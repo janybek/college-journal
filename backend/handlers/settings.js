@@ -2,13 +2,22 @@ import { AppError } from '../../core/errors.js';
 import { relayout } from '../scheduleData.js';
 import { closedUnitsOf } from '../../core/ledger.js';
 import { syllabusFor } from '../../core/syllabus.js';
+import { switchKind, halfOrder, yearOf } from '../../core/year.js';
+import { settleLessons } from '../lessonSettle.js';
+import { backOf, halfRows, hasData, ofYear, switchInfo } from '../halfData.js';
 import {
   DEFAULT_BELLS, PAIR_MINUTES, readSettings, validateSettings, settingsToRows, readExtra, validateExtra, extraToRows, inExam,
+  readPrevHalf, prevHalfRow,
 } from '../../core/settings.js';
 
+// The answer of settings.get; the sheets behind `back` are read only when a previous half is kept.
+function answer(rows, settings, extra) {
+  return { settings, extra, year: yearOf(settings.semesterStart), back: backOf(rows, settings) };
+}
+
 function get(data, ctx) {
-  const rows = ctx.store.list('settings');
-  return { settings: readSettings(rows), defaultBells: DEFAULT_BELLS, pairMinutes: PAIR_MINUTES, extra: readExtra(rows) };
+  const rows = halfRows(ctx.store);
+  return { ...answer(rows, readSettings(rows.settings), readExtra(rows.settings)), defaultBells: DEFAULT_BELLS, pairMinutes: PAIR_MINUTES };
 }
 
 // The extra object must be a plain object whose dates, when given, are strings: validateExtra reads anything else as
@@ -40,49 +49,139 @@ function cutsClosedUnit(pairs, rows, settings) {
   return false;
 }
 
-// Updates the row of each key whose value changed, adds missing keys; one batch each.
-// `extra` (the credit week and the college name) is saved only when the request has it.
+// Updates the row of each key whose value changed, adds missing keys; one batch each. -> the rows of the sheet as they are now
+function writeSettings(store, rowsNow, entries) {
+  const existing = new Map();
+  for (const row of rowsNow) if (!existing.has(row.key)) existing.set(row.key, row);
+  const updates = [];
+  const inserts = [];
+  for (const { key, value } of entries) {
+    const row = existing.get(key);
+    if (!row) inserts.push({ key, value });
+    else if (row.value !== value) updates.push({ id: row.id, patch: { value } });
+  }
+  if (updates.length > 0) store.updateMany('settings', updates);
+  if (inserts.length > 0) store.insertMany('settings', inserts);
+  const patched = new Map(updates.map((u) => [u.id, u.patch]));
+  return [...rowsNow.map((r) => (patched.has(r.id) ? { ...r, ...patched.get(r.id) } : r)), ...inserts];
+}
+
+// The kind of the change of the half (core/year.js); the data of the year is read only when the half changes.
+function kindOf(rows, before, settings) {
+  const year = yearOf(before.semesterStart);
+  if (year === null) return 'first';
+  const from = { year, semester: before.semester };
+  const to = { year: yearOf(settings.semesterStart), semester: settings.semester };
+  if (halfOrder(from) === halfOrder(to)) return 'same';
+  const ids = (list) => new Set(list.map((s) => s.id));
+  const mine = ids(ofYear(rows.subjects, year));
+  const target = to.year === year ? mine : ids(rows.subjects.filter((s) => s.year === to.year));
+  return switchKind({
+    before: from, after: to, prev: readPrevHalf(rows.settings),
+    yearHasData: hasData(rows, mine, null),
+    targetHasSubjects: target.size > 0,
+    targetHasData: hasData(rows, target, settings, before),
+  });
+}
+
+// Settles the started pairs of the subjects of `year` before the half is left (of other years nothing is written).
+function settleYear(store, platform, rows, year) {
+  const mine = new Set(ofYear(rows.subjects, year).map((s) => s.id));
+  const own = rows.pairs.filter((p) => mine.has(p.subjectId));
+  const settled = new Map(settleLessons(store, platform, { pairs: own }).pairs.map((p) => [p.id, p]));
+  rows.pairs = rows.pairs.map((p) => settled.get(p.id) ?? p);
+}
+
+// Lays the syllabi over the pairs of the subjects of the year of `settings` only.
+function layYear(store, rows, settings) {
+  const { syllabi, syllabusLines, topics, pairs } = rows;
+  const subjects = ofYear(rows.subjects, yearOf(settings.semesterStart));
+  rows.pairs = relayout(store, null, { subjects, syllabi, syllabusLines, topics, pairs, settings }).pairs;
+}
+
+// `extra` (the credit week and the college name) is saved only when the request has it, or when the half is switched.
 function save(data, ctx) {
   const { store } = ctx;
   const hasExtra = data.extra !== undefined;
   const { value, errors } = validateSettings(data.settings);
   const shapeErrors = hasExtra ? checkExtraShape(data.extra) : [];
-  const rowsNow = store.list('settings');
+  const rows = halfRows(store);
+  const rowsNow = rows.settings;
   const before = readSettings(rowsNow);
   const settings = { ...before, ...value };
-  const extraCheck = validateExtra(hasExtra ? data.extra : readExtra(rowsNow), settings);
+  const kind = errors.length > 0 ? null : kindOf(rows, before, settings);
+  const old = readExtra(rowsNow);
+  let extraInput = hasExtra ? data.extra : old;
+  // The credit week of the half being left goes with it: the form sends it along with the new dates.
+  if (kind === 'switch' && ['examStart', 'examEnd'].every((k) => String(extraInput[k] ?? '').trim() === old[k])) {
+    extraInput = { ...extraInput, examStart: '', examEnd: '' };
+  }
+  const extraCheck = validateExtra(extraInput, settings);
   const all = [...errors, ...shapeErrors, ...extraCheck.errors.filter((e) => !shapeErrors.some((s) => s.field === e.field))];
   if (all.length > 0) throw new AppError('invalid', { fields: all });
-  const extra = hasExtra ? extraCheck.value : readExtra(rowsNow);
+  const extra = hasExtra || kind === 'switch' ? extraCheck.value : old;
 
+  const year = yearOf(before.semesterStart);
+  const next = yearOf(settings.semesterStart);
   const datesMoved = ['semesterStart', 'semesterEnd'].some((k) => before[k] !== settings[k]);
   const moved = datesMoved || before.semester !== settings.semester;
-  let pairs = null;
-  let rows = {};
-  if (hasExtra || moved) pairs = store.list('pairs');
-  if (datesMoved) {
-    rows = { subjects: store.list('subjects'), syllabi: store.list('syllabi'), syllabusLines: store.list('syllabusLines'), topics: store.list('topics') };
-    if (cutsClosedUnit(pairs, { ...rows, closures: store.list('closures') }, settings)) throw new AppError('unit_closed');
+  if (kind === 'past') throw new AppError('past_half');
+  if (kind === 'switch' && data.confirm !== true) {
+    throw new AppError('needs_confirm', { fields: [{ field: 'half', code: 'switch', year: next, semester: settings.semester, ...switchInfo(rows, before, year) }] });
+  }
+  if (kind === 'same' && datesMoved) {
+    const { pairs, syllabi, syllabusLines, topics, closures } = rows;
+    const subjects = ofYear(rows.subjects, year);
+    if (cutsClosedUnit(pairs, { subjects, syllabi, syllabusLines, topics, closures }, settings)) throw new AppError('unit_closed');
   }
 
-  const existing = new Map();
-  for (const row of rowsNow) if (!existing.has(row.key)) existing.set(row.key, row);
-  const updates = [];
-  const inserts = [];
-  for (const { key, value: text } of [...settingsToRows(value), ...(hasExtra ? extraToRows(extra) : [])]) {
-    const row = existing.get(key);
-    if (!row) inserts.push({ key, value: text });
-    else if (row.value !== text) updates.push({ id: row.id, patch: { value: text } });
+  // Which subjects get a year: the ones without it, and after a typo in the year (`fix`) all of the current one.
+  let stamped = [];
+  let stamp = null;
+  if (kind === 'first') [stamped, stamp] = [rows.subjects.filter((s) => s.year === null), next];
+  if (kind === 'switch') [stamped, stamp] = [rows.subjects.filter((s) => s.year === null), year];
+  if (kind === 'fix' && next !== year) [stamped, stamp] = [ofYear(rows.subjects, year), next];
+
+  if (kind === 'switch') settleYear(store, ctx.platform, rows, year);
+  if (stamped.length > 0) {
+    store.updateMany('subjects', stamped.map((s) => ({ id: s.id, patch: { year: stamp } })));
+    const ids = new Set(stamped.map((s) => s.id));
+    rows.subjects = rows.subjects.map((s) => (ids.has(s.id) ? { ...s, year: stamp } : s));
   }
-  if (updates.length > 0) store.updateMany('settings', updates);
-  if (inserts.length > 0) store.insertMany('settings', inserts);
-  const examPairs = pairs === null ? 0
-    : pairs.filter((p) => p.status === 'planned' && p.changed === false && p.substitute !== true && inExam(p.date, extra)).length;
-  if (moved) relayout(store, null, { ...rows, pairs, settings });
-  return { settings, extra, examPairs };
+  const left = kind === 'switch' ? [prevHalfRow({
+    year, semester: before.semester, semesterStart: before.semesterStart, semesterEnd: before.semesterEnd, holidays: before.holidays,
+    examStart: old.examStart, examEnd: old.examEnd,
+  })] : [];
+  rows.settings = writeSettings(store, rowsNow, [...settingsToRows(value), ...(hasExtra || kind === 'switch' ? extraToRows(extra) : []), ...left]);
+  if (moved) layYear(store, rows, settings);
+  let examPairs = 0;
+  if ((hasExtra || moved) && extra.examStart !== '') {
+    const mine = new Set(ofYear(rows.subjects, next).map((s) => s.id));
+    examPairs = rows.pairs.filter((p) => mine.has(p.subjectId) && p.status === 'planned' && p.changed === false && p.substitute !== true
+      && inExam(p.date, extra)).length;
+  }
+  return { ...answer(rows, settings, extra), examPairs };
+}
+
+// 'settings.restoreHalf' {}: the dates, the half, the holidays and the credit week of before the switch; the bells and the name stay.
+function restoreHalf(data, ctx) {
+  const { store } = ctx;
+  const rows = halfRows(store);
+  const rowsNow = rows.settings;
+  const before = readSettings(rowsNow);
+  if (!backOf(rows, before)) throw new AppError('past_half');
+  const prev = readPrevHalf(rowsNow);
+  const value = { semesterStart: prev.semesterStart, semesterEnd: prev.semesterEnd, holidays: prev.holidays, semester: prev.semester };
+  const settings = { ...before, ...value };
+  const extra = { ...readExtra(rowsNow), examStart: prev.examStart, examEnd: prev.examEnd };
+  rows.settings = writeSettings(store, rowsNow, [...settingsToRows(value), ...extraToRows(extra), prevHalfRow(null)]);
+  settleYear(store, ctx.platform, rows, prev.year);
+  layYear(store, rows, settings);
+  return { ...answer(rows, settings, extra), defaultBells: DEFAULT_BELLS, pairMinutes: PAIR_MINUTES };
 }
 
 export const settingsHandlers = {
   'settings.get': get,
   'settings.save': save,
+  'settings.restoreHalf': restoreHalf,
 };

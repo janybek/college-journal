@@ -64,13 +64,13 @@ test('draft → review → returned → review → approved: the lessons reach t
   assert.equal(store.get('syllabi', syllabusId).status, 'draft');
   reset();
   assert.equal(call('syllabus.submit', { syllabusId }, teacher1).data.submitted, true);
-  assert.deepEqual([lists, writes], [{ subjects: 1, syllabi: 1, syllabusLines: 1, topics: 1, units: 1, outcomes: 1, selfWork: 1, literature: 1, software: 1, grading: 1, rules: 1, pairs: 1, groups: 1 },
+  assert.deepEqual([lists, writes], [{ settings: 1, subjects: 1, syllabi: 1, syllabusLines: 1, topics: 1, units: 1, outcomes: 1, selfWork: 1, literature: 1, software: 1, grading: 1, rules: 1, pairs: 1, groups: 1 },
     { 'updateMany:syllabi': 1 }]);
   assert.deepEqual(pick(syllabusId, 'status', 'submittedBy', 'submittedAt'), ['review', staff.teacher1, '2026-08-31']);
   assert.deepEqual(lessons(sb1).map((x) => x[1]), ['', '']);
   reset();
   assert.deepEqual(call('syllabus.return', { syllabusId, remark: '  Допишите литературу  ' }, dean).data, { returned: true, halves: [1] });
-  assert.deepEqual([lists, writes, calls.get], [{ syllabi: 1, subjects: 1, syllabusLines: 1 }, { 'updateMany:syllabi': 1 }, 1]);
+  assert.deepEqual([lists, writes, calls.get], [{ settings: 1, syllabi: 1, subjects: 1, syllabusLines: 1 }, { 'updateMany:syllabi': 1 }, 1]);
   assert.deepEqual(pick(syllabusId, 'status', 'remark', 'decidedBy'), ['returned', 'Допишите литературу', staff.dean]);
   assert.equal(save(syllabusId, 'literature', { main: [book], extra: [] }, teacher1).ok, true);
   call('syllabus.submit', { syllabusId }, teacher1);
@@ -201,7 +201,7 @@ test('the queue: versions under review for the deanery, the administrator and th
   const queue = call('syllabus.queue', {}, prorector).data;
   assert.deepEqual([queue.count, queue.rows], [1, [{ syllabusId, lineId: store.get('syllabi', syllabusId).lineId, disciplineId: store.get('syllabi', syllabusId).disciplineId, reviewDue: '', subjectId: sb1, disciplineName: 'Информатика', teacherName: 'teacher1', semester: 1, planSemester: 1,
     version: 1, submittedAt: '2026-08-31', submittedByName: 'teacher1' }]]);
-  assert.deepEqual([lists, writes], [{ syllabi: 1, subjects: 1, disciplines: 1, staff: 1, groups: 1, syllabusLines: 1 }, {}]);
+  assert.deepEqual([lists, writes], [{ settings: 1, syllabi: 1, subjects: 1, disciplines: 1, staff: 1, groups: 1, syllabusLines: 1 }, {}]);
   reset();
   assert.deepEqual([call('syllabus.queue', { countOnly: true }, dean).data, lists, call('syllabus.queue', { countOnly: 'yes' }, dean).error], [{ count: 1 }, { syllabi: 1, syllabusLines: 1 }, { code: 'bad_request' }]);
   assert.deepEqual([call('syllabus.queue', {}, teacher1).error, call('syllabus.queue', {}, s1).error], [{ code: 'forbidden' }, { code: 'forbidden' }]);

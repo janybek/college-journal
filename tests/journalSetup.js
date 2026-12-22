@@ -221,6 +221,22 @@ export function setup({ makeStore = (schema, platform) => createMemoryStore(sche
     return call('settings.save', { settings: { semesterStart: '2027-01-11', semesterEnd: '2027-05-30', holidays: [], bells: DEFAULT_BELLS, semester: 2 }, confirm: true }, t.dean);
   };
 
+  // the next study year through the real settings.save of the deanery; returns its response
+  const newYear = () => {
+    at('2027-08-25');
+    return call('settings.save', { settings: { semesterStart: '2027-09-01', semesterEnd: '2027-12-20', holidays: [], bells: DEFAULT_BELLS, semester: 1 }, confirm: true }, t.dean);
+  };
+  // a subject of the current year the way the deanery makes it: Информатика of 01-1 with teacher1, its line of the week and the pairs
+  const addYearSubject = () => {
+    const before = new Set(store.list('subjects').map((s) => s.id));
+    const added = call('subjects.add', { disciplineId: ds1, items: [{ groupId: g1, teacherId: ids.teacher1 }] }, t.dean);
+    if (!added.ok) throw new Error(JSON.stringify(added.error));
+    const id = store.list('subjects').find((s) => !before.has(s.id)).id;
+    store.insert('weekTemplate', { weekday: 2, slot: 1, subjectId: id, roomId: '' });
+    call('schedule.generate', {}, t.dean);
+    return id;
+  };
+
   const mark = (pairId, key, status, activity, markedAt, extra = {}) => store.insert('attendance', {
     pairId, studentId: ids[key], status, noCoat: false, activity, source: 'teacher', markedBy: ids.teacher1, markedAt, ...extra,
   }).id;
@@ -235,7 +251,7 @@ export function setup({ makeStore = (schema, platform) => createMemoryStore(sche
 
   return {
     store, spy: { lists: spied.lists, writes: spied.writes, gets: spied.gets, reset: spied.reset }, platform, call, t, at, tick, running, snapshot, ids, mark, pairOf, files, task, attempt,
-    closeUnit, request, unitNumbers, allUnits, examHead, examRow, closeFinal, closeFinalRaw, failed, repeatCard, repeatTry, switchSemester, pastYear,
+    closeUnit, request, unitNumbers, allUnits, examHead, examRow, closeFinal, closeFinalRaw, failed, repeatCard, repeatTry, switchSemester, pastYear, newYear, addYearSubject,
     a1: ids.a1, a2: ids.a2, a3: ids.a3, a4: ids.a4, b1: ids.b1, g1, g2, ds1, ds2, sb1, sb2, p0901, p0908, p0915, p0922, q0904, q0911, syllabusId,
   };
 }
