@@ -141,8 +141,10 @@ test('requests of a past subject keep the names; nothing is applied to it', () =
     assert.deepEqual([row.subjectName, row.groupName, row.pairDate], ['Информатика', '01-1', '2026-03-04'], action);
   }
   const marks = s.store.list('attendance');
-  assert.equal(s.call('request.decide', { requestId: id, step: 'dean', verdict: 'approve' }, s.t.dean).data.stale, true);
-  assert.deepEqual(s.store.list('attendance'), marks);
+  const requests = s.store.list('requests');
+  assert.equal(s.call('request.decide', { requestId: id, step: 'dean', verdict: 'approve' }, s.t.dean).error?.code, 'past_half');
+  assert.equal(s.call('request.withdraw', { requestId: id }, s.t.teacher1).error?.code, 'past_half');
+  assert.deepEqual([s.store.list('requests'), s.store.list('attendance')], [requests, marks]);
 });
 
 test('deleting: blockers of every year count; the past subject and its template line stay', () => {

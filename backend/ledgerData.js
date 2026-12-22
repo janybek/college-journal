@@ -8,10 +8,10 @@ import { compareNames } from '../core/names.js';
 import { checkReason } from '../core/journal.js';
 import { FINAL_UNIT, activeClosure, closeProblems, closedUnitsOf } from '../core/ledger.js';
 import { finalProblems, liveAttempts, subjectResult } from '../core/exam.js';
-import { finalFields, rulesText } from '../core/finals.js';
+import { finalFields, readFinal, rulesText } from '../core/finals.js';
 import { readScheme, readSplit } from '../core/scoring.js';
 import { yearOf } from '../core/year.js';
-import { finalWords, saveFinal } from './savedFinals.js';
+import { finalWords, saveFinal, savedFinal } from './savedFinals.js';
 import { settleLessons } from './lessonSettle.js';
 import { JOURNAL_TABLES, journalView, lastOf, viewerOf } from './journalData.js';
 import { attemptsOfCard, repeatMark, shownCard } from './repeatData.js';
@@ -108,6 +108,10 @@ export function ledgerView(rows, platform, subjectId, user) {
     close: viewer.manager || owner, reopen: isAdmin(user), request: owner, exam: viewer.manager || owner, commission: viewer.manager,
   };
 
+  // closed with saved rows: they are the sheet (journalView has counted by them), newcomers are not on it
+  const saved = closed.final ? savedFinal(rows, subject.id, planSemester) : null;
+  const words = saved ? saved.byStudent.values().next().value : null;
+
   const units = view.units.map((u) => {
     const c = activeClosure(rows.closures, subject.id, planSemester, u.unit);
     const base = { unit: u.unit, title: u.title, byWork: u.byWork === true };
@@ -116,23 +120,28 @@ export function ledgerView(rows, platform, subjectId, user) {
     return { ...base, closed: false, closedAt: '', closedByName: '', blocking: problems.blocking, missing: problems.missing };
   });
 
-  const students = view.students.map((s) => {
+  const listed = saved ? view.students.filter((s) => saved.byStudent.has(s.id)) : view.students;
+  const students = listed.map((s) => {
     const r = view.results[s.id];
     const live = attempts.get(s.id) || [];
-    const res = subjectResult({ semester: r.semester, admitted: r.admitted === true && Number.isInteger(r.semester), attempts: live, scheme: view.scheme });
+    const row = saved?.byStudent.get(s.id);
+    const res = row ? readFinal(row, saved.rules) : subjectResult({ semester: r.semester, admitted: r.admitted === true && Number.isInteger(r.semester), attempts: live, scheme: view.scheme });
     const card = shownCard(rows.repeats, s.id, subject.id, planSemester);
-    const repeat = card ? repeatMark(card, attemptsOfCard({ repeatAttempts: rows.repeatAttempts || [] }, card), view.scheme, view.split) : null;
+    const repeat = card ? repeatMark(card, attemptsOfCard({ repeatAttempts: rows.repeatAttempts || [] }, card), readScheme(rows.settings), readSplit(rows.settings)) : null;
     return {
-      id: s.id, fullName: s.fullName, left: s.left,
+      id: s.id, fullName: s.fullName, left: row ? row.left === true : s.left,
       units: r.units.map((u) => ({
         unit: u.unit, current: u.current, manual: u.manual !== null, self: u.selfWork ? u.selfWork.value : u.self, selfPending: u.selfWork ? u.selfWork.pending : 0,
         control: u.control, total: u.total, word: u.word, currentLow: u.currentLow, controlLow: u.controlLow,
       })),
       preliminary: r.preliminary, semester: r.semester, complete: r.complete, admitted: r.admitted, attempts: live,
-      status: res.status, tries: res.tries, exam: res.exam, total: res.total, word: res.word, next: s.left || repeat ? null : res.next,
+      status: res.status, tries: res.tries, exam: res.exam, total: res.total, word: res.word, next: s.left || row?.left === true || repeat ? null : res.next,
       ...(repeat ? { repeat } : {}),
     };
   });
+
+  // a transfer after the closing does not move the row on the sheet
+  if (saved) students.sort((a, b) => a.left - b.left || compareNames(a.fullName, b.fullName) || cmp(a.id, b.id));
 
   const finalClosure = activeClosure(rows.closures, subject.id, planSemester, FINAL_UNIT);
   const final = finalClosure
@@ -145,8 +154,9 @@ export function ledgerView(rows, platform, subjectId, user) {
   return {
     today: view.today, examWeek: { start: extra.examStart, end: extra.examEnd }, collegeName: extra.collegeName,
     subject: {
-      id: subject.id, name: subject.name, groupName: view.subject.groupName, course: group && Number.isInteger(group.course) ? group.course : null,
-      teacherName: view.subject.teacherName, semester: view.subject.semester, planSemester, hasSyllabus: view.subject.hasSyllabus,
+      id: subject.id, name: words ? words.disciplineName : subject.name, groupName: words ? words.groupName : view.subject.groupName,
+      course: words ? words.course : group && Number.isInteger(group.course) ? group.course : null,
+      teacherName: words ? words.teacherName : view.subject.teacherName, semester: view.subject.semester, planSemester, hasSyllabus: view.subject.hasSyllabus,
     },
     scheme: {
       current: view.scheme.current, self: view.scheme.self, control: view.scheme.control, minimum: view.scheme.minimum,
@@ -154,7 +164,7 @@ export function ledgerView(rows, platform, subjectId, user) {
     },
     split: view.split, can, units,
     exam: {
-      ready: units.length > 0 && units.every((u) => u.closed), date: head ? head.date : '', examiner: head ? head.examiner : '',
+      ready: saved !== null || (units.length > 0 && units.every((u) => u.closed)), date: head ? head.date : '', examiner: head ? head.examiner : '',
       assistants: head ? head.assistants : '', strict: can.exam && !viewer.manager && extra.examStart !== '',
     },
     final, students,
@@ -220,7 +230,7 @@ export function closeFinal(store, platform, data, user) {
   // the saved results: one row of every student of the sheet, with the numbers of the journal
   const { results } = journalView(rows, platform, subject.id, user);
   const settings = readSettings(rows.settings);
-  saveFinal(store, {
+  const rowsSaved = saveFinal(store, {
     subject, closure: inserted[0], rules, year: yearOf(settings.semesterStart), half: settings.semester, words: finalWords(rows, subject, settings.semester), at,
     students: ledger.students.map((s) => {
       const r = results[s.id];
@@ -230,7 +240,7 @@ export function closeFinal(store, platform, data, user) {
       };
     }),
   });
-  return { ledger: ledgerView({ ...rows, closures: [...rows.closures, ...inserted] }, platform, subject.id, user) };
+  return { ledger: ledgerView({ ...rows, closures: [...rows.closures, ...inserted], finalResults: [...rows.finalResults, ...rowsSaved] }, platform, subject.id, user) };
 }
 
 // 'ledger.reopen' { subjectId, unit, reason } -> { ledger }. The administrator only; the closing rows stay, they get the time of opening.

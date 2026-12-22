@@ -4,12 +4,30 @@ import { syllabusFor } from '../core/syllabus.js';
 import { FINAL_UNIT, activeClosure } from '../core/ledger.js';
 import { parseRules, rulesText } from '../core/finals.js';
 
+// The unit numbers of the saved sheet, ascending.
+export function savedUnits(saved) {
+  return [...new Set([...saved.byStudent.values()].flatMap((r) => JSON.parse(r.units || '[]').map((u) => u.unit)))].sort((a, b) => a - b);
+}
+
+// The count of a student with the numbers of his saved row (`final`: readFinal of it) laid over it.
+export function overlayResult(result, final) {
+  const saved = new Map(final.units.map((u) => [u.unit, u]));
+  return {
+    ...result, preliminary: final.preliminary, semester: final.semester, complete: final.complete, admitted: final.admitted,
+    units: result.units.map((u) => {
+      const s = saved.get(u.unit);
+      if (!s) return u;
+      return { ...u, ...s, ...(u.selfWork ? { selfWork: { ...u.selfWork, value: s.self, pending: 0 } } : {}) };
+    }),
+  };
+}
+
 // -> { closure, rules, byStudent } | null. null: the final sheet is open, its closing has no rules or no rows.
 export function savedFinal(rows, subjectId, planSemester) {
   const closure = activeClosure(rows.closures, subjectId, planSemester ?? null, FINAL_UNIT);
   const rules = closure ? parseRules(closure.rules) : null;
   if (!rules) return null;
-  const byStudent = new Map(rows.finalResults.filter((r) => r.closureId === closure.id).map((r) => [r.studentId, r]));
+  const byStudent = new Map((rows.finalResults || []).filter((r) => r.closureId === closure.id).map((r) => [r.studentId, r]));
   return byStudent.size > 0 ? { closure, rules, byStudent } : null;
 }
 

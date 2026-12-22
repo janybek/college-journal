@@ -8,7 +8,6 @@ import { EXAM, checkAttempt, checkHead, checkResult, examText } from '../core/ex
 import { lastOf, viewerOf } from './journalData.js';
 import { examRowsOf, findSubject, isOwner, ledgerView, readLedgerRows } from './ledgerData.js';
 import { refreshFinal } from './finalData.js';
-import { savedFinal } from './savedFinals.js';
 
 const invalid = (fields) => new AppError('invalid', { fields });
 
@@ -126,7 +125,9 @@ export function addAttempt(store, platform, data, user) {
   const { rows, subject, viewer, ledger } = openExam(store, platform, data, user);
   if (!ledger.final.closed) throw new AppError('not_closed');
   const student = typeof data.studentId === 'string' ? ledger.students.find((s) => s.id === data.studentId) : undefined;
-  if (!student || student.left) throw invalid([{ field: 'studentId', code: 'bad_ref' }]);
+  // who is not on the sheet, and who has left the group since (also after the closing), has no retake
+  const person = student && rows.students.find((s) => s.id === student.id);
+  if (!student || student.left || person.active !== true || person.groupId !== subject.groupId) throw invalid([{ field: 'studentId', code: 'bad_ref' }]);
   if (student.repeat) throw invalid([{ field: 'studentId', code: 'on_repeat' }]);
   const next = student.next;
   if (!next) throw invalid([{ field: 'studentId', code: 'not_allowed' }]);
@@ -142,16 +143,13 @@ export function addAttempt(store, platform, data, user) {
   const { date, outcome, score, commission } = checked.value;
   const at = localDateTime(platform.now());
   const { planSemester } = ledger.subject;
-  rows.finalResults = store.list('finalResults');
-  // who is not on the saved sheet (came after the closing) has no retake on it
-  const saved = savedFinal(rows, subject.id, planSemester);
-  if (saved && !saved.byStudent.has(student.id)) throw invalid([{ field: 'studentId', code: 'bad_ref' }]);
   const inserted = store.insertMany('examAttempts', [{
     subjectId: subject.id, planSemester, studentId: student.id, no: next.no, date, outcome, score: outcome === 'score' ? score : null, commission, updatedBy: user.id, updatedAt: at,
   }]);
   store.insertMany('changeLog', [logRow(at, user, subject, student.id, 'try' + next.no, '', examText(inserted[0]), '')]);
   const after = { ...rows, examAttempts: [...rows.examAttempts, ...inserted] };
-  refreshFinal(store, platform, after, { subject, planSemester, studentId: student.id, changes: [], at });
+  const row = refreshFinal(store, platform, after, { subject, planSemester, studentId: student.id, changes: [], at });
+  if (row) after.finalResults = after.finalResults.map((r) => (r.id === row.id ? row : r));
   return { ledger: ledgerView(after, platform, subject.id, user) };
 }
 

@@ -4,6 +4,9 @@ import { AppError } from '../core/errors.js';
 import { localDate, localDateTime } from '../core/dates.js';
 import { REQUEST_KINDS } from '../core/schema.js';
 import { REQUEST, markText, mayDecide, parseMarkText, parsePointsText, pointsText, sameTarget } from '../core/requests.js';
+import { readSettings } from '../core/settings.js';
+import { semesterHalf } from '../core/syllabus.js';
+import { yearOf } from '../core/year.js';
 import { checkMark, checkReason, checkResultValue, limitedAllowed, markChanges } from '../core/journal.js';
 import { checkResult, examText, parseExamText } from '../core/exam.js';
 import { currentAttempt } from '../core/work.js';
@@ -16,14 +19,24 @@ import { everyYear } from './yearView.js';
 import { refreshFinal } from './finalData.js';
 import { savedFinal } from './savedFinals.js';
 
-export const REQUEST_TABLES = [...LEDGER_TABLES, 'requests'];       // create and decide also read the saved results
-const VIEW_TABLES = ['requests', 'subjects', 'groups', 'staff', 'students', 'pairs', 'assignments', 'examAttempts'];
+export const REQUEST_TABLES = [...LEDGER_TABLES, 'requests'];
+const VIEW_TABLES = ['settings', 'requests', 'subjects', 'groups', 'staff', 'students', 'pairs', 'assignments', 'examAttempts'];
 const UNIT_KINDS = ['current', 'self', 'control'];
 
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const bad = (field, code) => new AppError('invalid', { fields: [{ field, code }] });
 const isOpen = (r) => r.status === 'dean' || r.status === 'prorector';
 const nameOf = (list, id) => (list.find((r) => r.id === id) || { fullName: '' }).fullName;
+
+// A request may be decided while its subject is of the current year (or of none) and its half of the plan is the current one (or none).
+// An open request of a past half stays in the base as it is and is shown as stale.
+export const isLiveRequest = (request, subject, { year, semester }) =>
+  (year === null || (subject?.year ?? year) === year) && (!Number.isInteger(request.planSemester) || semesterHalf(request.planSemester) === semester);
+
+function nowOf(rows) {
+  const settings = readSettings(rows.settings);
+  return { year: yearOf(settings.semesterStart), semester: settings.semester };
+}
 
 function readRows(store, tables) {
   const rows = {};
@@ -52,8 +65,9 @@ function requestView(rows, r, actor) {
   const pair = r.pairId ? rows.pairs.find((p) => p.id === r.pairId) : undefined;
   const assignment = r.assignmentId ? rows.assignments.find((a) => a.id === r.assignmentId) : undefined;
   const attempt = r.kind === 'exam' && r.attemptId ? rows.examAttempts.find((a) => a.id === r.attemptId) : undefined;
+  const past = isOpen(r) && !isLiveRequest(r, subject, nowOf(rows));
   return {
-    id: r.id, kind: r.kind, status: r.status, createdAt: r.createdAt,
+    id: r.id, kind: r.kind, status: past ? 'stale' : r.status, createdAt: r.createdAt,
     subjectId: r.subjectId, subjectName: subject ? subject.name : '', groupName: group ? group.name : '',
     unit: r.unit ?? null, studentId: r.studentId, studentName: nameOf(rows.students, r.studentId),
     pairId: r.pairId || '', pairDate: pair ? pair.date : '', pairSlot: pair ? pair.slot : null,
@@ -61,7 +75,7 @@ function requestView(rows, r, actor) {
     before: r.before, after: r.after, reason: r.reason,
     authorName: nameOf(rows.staff, r.authorId), deanName: nameOf(rows.staff, r.deanBy), deanAt: r.deanAt || '',
     finalName: nameOf(rows.staff, r.finalBy), finalAt: r.finalAt || '', closedAt: r.closedAt || '', closeNote: r.closeNote || '',
-    can: { decide: actor !== null && mayDecide(r, actor, rows.staff), withdraw: actor !== null && isOpen(r) && r.authorId === actor.id },
+    can: { decide: !past && actor !== null && mayDecide(r, actor, rows.staff), withdraw: !past && actor !== null && isOpen(r) && r.authorId === actor.id },
   };
 }
 
@@ -69,7 +83,7 @@ function requestView(rows, r, actor) {
 // t: { kind, unit, pairId, assignmentId, studentId, after }. -> { now, attemptId, unit, ...what the application needs }
 function inspect(rows, view, subject, t) {
   const student = typeof t.studentId === 'string' ? view.students.find((s) => s.id === t.studentId) : undefined;
-  if (!student) throw bad('studentId', 'bad_ref');
+  if (!student || student.newcomer) throw bad('studentId', 'bad_ref');     // a newcomer is not on the closed sheet
   const { planSemester } = view.subject;
 
   if (UNIT_KINDS.includes(t.kind)) {
@@ -135,7 +149,7 @@ function checkSaved(rows, subject, planSemester, studentId, unit) {
 
 // 'request.create' { kind, subjectId, unit, pairId, assignmentId, studentId, before, after, reason } -> { request }
 export function createRequest(store, platform, data, user) {
-  const rows = { ...readLedgerRows(store, platform), requests: store.list('requests'), finalResults: store.list('finalResults') };
+  const rows = { ...readLedgerRows(store, platform), requests: store.list('requests') };
   if (!REQUEST_KINDS.includes(data.kind) || typeof data.before !== 'string' || typeof data.after !== 'string') throw new AppError('bad_request');
   const subject = typeof data.subjectId === 'string' ? rows.subjects.find((s) => s.id === data.subjectId) : undefined;
   if (!subject) throw new AppError('not_found');
@@ -155,7 +169,9 @@ export function createRequest(store, platform, data, user) {
     kind: data.kind, subjectId: subject.id, planSemester, unit: found.unit ?? null,
     pairId: data.kind === 'mark' ? data.pairId : '', assignmentId: data.kind === 'work' ? data.assignmentId : '', studentId: data.studentId,
   };
-  const open = rows.requests.filter(isOpen);
+  const subjects = everyYear(store, 'subjects');
+  const now = nowOf(rows);
+  const open = rows.requests.filter((r) => isOpen(r) && isLiveRequest(r, subjects.find((s) => s.id === r.subjectId), now));
   if (open.some((r) => sameTarget(r, target))) throw new AppError('request_exists');
   if (open.filter((r) => r.authorId === user.id).length >= REQUEST.openMax) throw new AppError('too_many');
 
@@ -184,8 +200,9 @@ export function requestQueue(store, platform, user) {
   const actor = actorOf(rows, user);
   const names = named(store, rows, rows.requests);
   const views = rows.requests.map((r) => ({ r, view: requestView(names, r, actor) }));
-  const open = views.filter((v) => isOpen(v.r)).sort((a, b) => cmp(a.r.createdAt, b.r.createdAt) || cmp(a.r.id, b.r.id));
-  const shut = views.filter((v) => !isOpen(v.r)).sort((a, b) => cmp(b.r.closedAt || b.r.createdAt, a.r.closedAt || a.r.createdAt) || cmp(b.r.id, a.r.id));
+  // a stale request of a past half stands among the closed ones
+  const open = views.filter((v) => isOpen(v.view)).sort((a, b) => cmp(a.r.createdAt, b.r.createdAt) || cmp(a.r.id, b.r.id));
+  const shut = views.filter((v) => !isOpen(v.view)).sort((a, b) => cmp(b.r.closedAt || b.r.createdAt, a.r.closedAt || a.r.createdAt) || cmp(b.r.id, a.r.id));
   return {
     today: localDate(platform.now()), waiting: open.filter((v) => v.view.can.decide).length,
     requests: [...open, ...shut].slice(0, REQUEST.listMax).map((v) => v.view),
@@ -250,7 +267,7 @@ function applyRequest(store, platform, rows, request, { subject, found }, at) {
 
 // 'request.decide' { requestId, step, verdict, note } -> { request, stale }
 export function decideRequest(store, platform, data, user) {
-  const rows = { ...readLedgerRows(store, platform), requests: store.list('requests'), finalResults: store.list('finalResults') };
+  const rows = { ...readLedgerRows(store, platform), requests: store.list('requests') };
   const request = typeof data.requestId === 'string' ? rows.requests.find((r) => r.id === data.requestId) : undefined;
   if (!request) throw new AppError('not_found');
   if (!isOpen(request)) throw new AppError('request_closed');
@@ -258,6 +275,7 @@ export function decideRequest(store, platform, data, user) {
   const actor = actorOf(rows, user);
   if (!actor || !mayDecide(request, actor, rows.staff)) throw new AppError('forbidden');
   if (data.verdict !== 'approve' && data.verdict !== 'reject') throw new AppError('bad_request');
+  if (!isLiveRequest(request, everyYear(store, 'subjects').find((s) => s.id === request.subjectId), nowOf(rows))) throw new AppError('past_half');
 
   const at = localDateTime(platform.now());
   const onDean = request.status === 'dean';
@@ -286,6 +304,7 @@ export function withdrawRequest(store, platform, data, user) {
   if (!request) throw new AppError('not_found');
   if (request.authorId !== user.id) throw new AppError('forbidden');
   if (!isOpen(request)) throw new AppError('request_closed');
+  if (!isLiveRequest(request, everyYear(store, 'subjects').find((s) => s.id === request.subjectId), nowOf(rows))) throw new AppError('past_half');
   const [saved] = store.updateMany('requests', [{ id: request.id, patch: { status: 'withdrawn', closedAt: localDateTime(platform.now()) } }]);
   return { request: requestView({ ...named(store, rows, [saved]), requests: rows.requests.map((r) => (r.id === saved.id ? saved : r)) }, saved, actorOf(rows, user)) };
 }

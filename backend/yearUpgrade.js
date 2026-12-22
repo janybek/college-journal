@@ -41,7 +41,7 @@ export function applyYearUpgrade(store, platform) {
 function upgrade(store, platform) {
   const done = { subjects: 0, finals: 0, refreshed: 0, repeats: 0, skipped: 0 };
   const rows = {};
-  for (const table of [...LEDGER_TABLES, 'finalResults', 'requests']) rows[table] = store.list(table);
+  for (const table of [...LEDGER_TABLES, 'requests']) rows[table] = store.list(table);
   const settings = readSettings(rows.settings);
   const now = { year: yearOf(settings.semesterStart), semester: settings.semester };
   const at = localDateTime(platform.now());

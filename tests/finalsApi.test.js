@@ -2,10 +2,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { setup } from './journalSetup.js';
+import { PASSWORD, setup } from './journalSetup.js';
+import { REQUEST } from '../core/requests.js';
 import { SCHEMA } from '../core/schema.js';
 import { createSqliteStore, ensureTables, openDatabase } from '../backend/store/sqliteStore.js';
 import { applyYearUpgrade } from '../backend/yearUpgrade.js';
+import { applyLinesUpgrade } from '../backend/linesUpgrade.js';
 
 const rowsOf = (s) => s.store.list('finalResults');
 const rowOf = (s, key) => rowsOf(s).filter((r) => r.studentId === s.ids[key]).at(-1);
@@ -223,4 +225,170 @@ test('in the spring a request for an autumn work answers past_half; the points s
   const res = s.call('request.create', { kind: 'work', subjectId: s.sb1, assignmentId: s.ids.work, studentId: s.a2, before: '9', after: '10', reason: 'ошибка' }, s.t.teacher1);
   assert.notEqual(res.ok, true);
   assert.deepEqual(s.snapshot(), before);
+});
+
+// What the screens show of a closed final sheet: the saved numbers. The names of the day are left out where a screen takes them from the base.
+const numbers = (s) => {
+  const ledger = s.call('ledger.get', { subjectId: s.sb1 }, s.t.dean).data.ledger;
+  const progress = s.call('dir.progress', { table: 'disciplines', id: s.ds1 }, s.t.dean).data;
+  const person = s.call('dir.person', { table: 'students', id: s.a1 }, s.t.dean).data;
+  const grades = s.call('student.grades', {}, s.t.a1).data;
+  return {
+    ledger,
+    progress: { units: progress.units, rows: progress.rows.map((r) => ({ average: r.average, counts: r.counts, units: r.units })) },
+    person: person.subjects.map((x) => ({ units: x.units, average: x.average, state: x.state, total: x.total })),
+    grades: grades.subjects.map((x) => ({
+      units: x.units.map((u) => ({ ...u, title: '' })), semester: x.semester, complete: x.complete, admitted: x.admitted, preliminary: x.preliminary, final: x.final, rules: x.rules,
+    })),
+  };
+};
+
+test('the saved numbers do not move: thresholds, a new syllabus, the teacher, the names, a mark written straight into the base', () => {
+  const changes = {
+    thresholds: (s) => {
+      for (const [key, value] of [['scoreAttendance', '1'], ['scoreCurrent', '50'], ['scoreSelf', '10'], ['scoreControl', '40'], ['scoreMinimum', '39'], ['scoreFair', '83'], ['scoreGood', '95'], ['splitSemester', '50'], ['splitExam', '50'], ['splitAdmission', '49']]) {
+        s.store.insert('settings', { key, value });
+      }
+    },
+    syllabus: (s) => {
+      const next = s.store.insert('syllabi', { disciplineId: s.ds1, teacherId: s.ids.teacher1, semester: 1, planSemester: 1, status: 'approved', version: 2, lineId: s.store.get('syllabi', s.syllabusId).lineId }).id;
+      [1, 2, 3].forEach((unit, i) => s.store.insert('topics', { syllabusId: next, order: i + 1, unit, lessonKind: 'lecture', name: `Новая ${unit}`, hours: 2 }));
+    },
+    teacher: (s) => s.store.update('subjects', s.sb1, { teacherId: s.ids.teacher2 }),
+    names: (s) => {
+      s.store.update('groups', s.g1, { name: '01-9', course: 2 });
+      s.store.update('subjects', s.sb1, { name: 'Другое название' });
+    },
+    mark: (s) => s.store.list('attendance').filter((r) => r.studentId === s.a1).forEach((r) => s.store.update('attendance', r.id, { status: 'absent', activity: null })),
+  };
+  for (const [name, change] of Object.entries(changes)) {
+    const s = closed();
+    const before = numbers(s);
+    assert.equal(before.grades[0].final.total, 82);
+    assert.deepEqual(before.grades[0].rules, { current: 40, self: 20, control: 40, minimum: before.ledger.scheme.minimum, fair: 60, good: 80, excellent: 90, semester: 60, exam: 40, admission: 30 });
+    change(s);
+    assert.deepEqual(numbers(s), before, name);
+  }
+});
+
+test('a transfer after the closing keeps the ledger and the progress; a corrected name is shown', () => {
+  const s = closed();
+  const before = numbers(s);
+  s.store.update('students', s.a1, { groupId: s.g2 });
+  const now = numbers(s);
+  assert.deepEqual(now.ledger, before.ledger);
+  assert.deepEqual(now.progress, before.progress);
+  s.store.update('students', s.a1, { fullName: 'Асанов Айдарбек' });
+  assert.equal(numbers(s).ledger.students.find((x) => x.id === s.a1).fullName, 'Асанов Айдарбек');
+});
+
+test('a retake of a student who left after the closing is refused as before', () => {
+  const s = closed();
+  s.store.update('students', s.a2, { groupId: s.g2 });
+  const row = s.call('ledger.get', { subjectId: s.sb1 }, s.t.dean).data.ledger.students.find((x) => x.id === s.a2);
+  assert.deepEqual([row.left, row.next, row.total], [false, null, 58]);
+  const before = s.snapshot();
+  const res = s.call('ledger.addAttempt', { subjectId: s.sb1, studentId: s.a2, date: '2026-12-17', outcome: 'score', score: 30, commission: '' }, s.t.teacher1);
+  assert.deepEqual(res.error.fields, [{ field: 'studentId', code: 'bad_ref' }]);
+  assert.deepEqual(s.snapshot(), before);
+});
+
+test('the answer of a retake and of the closing already shows the saved numbers', () => {
+  const s = ready();
+  const first = closeByRequest(s).data.ledger;
+  assert.deepEqual(first, s.call('ledger.get', { subjectId: s.sb1 }, s.t.teacher1).data.ledger);
+  s.at('2026-12-17');
+  const res = s.call('ledger.addAttempt', { subjectId: s.sb1, studentId: s.a2, date: '2026-12-17', outcome: 'score', score: 30, commission: '' }, s.t.teacher1);
+  const a2 = res.data.ledger.students.find((x) => x.id === s.a2);
+  assert.deepEqual([a2.total, a2.word, a2.exam, a2.tries, a2.next], [68, 'fair', 30, 2, null]);
+});
+
+test('a current control counted from the marks is not marked as manual after the closing', () => {
+  const s = closed();
+  const journal = s.call('journal.get', { subjectId: s.sb1 }, s.t.teacher1).data.journal;
+  assert.equal(journal.results[s.a1].units[0].manual, null);
+  assert.equal(s.call('student.grades', {}, s.t.a1).data.subjects[0].units[0].manual, false);
+});
+
+test('a student who came after the closing: not on the ledger, not_in_final, a newcomer of the journal; no retake and no request', () => {
+  const s = closed();
+  s.store.update('students', s.a2, { groupId: s.g2 });
+  s.store.update('students', s.b1, { groupId: s.g1 });
+  const ledger = s.call('ledger.get', { subjectId: s.sb1 }, s.t.dean).data.ledger;
+  assert.equal(ledger.students.some((x) => x.id === s.b1), false);
+  s.t.b1 = s.call('auth.login', { login: 'B1', password: PASSWORD }).data.token;
+  const mine = s.call('student.grades', {}, s.t.b1).data;
+  assert.deepEqual(mine.subjects[0].final, { status: 'not_in_final', exam: null, total: null, word: null, tries: 0, canRetake: false, attempts: [] });
+  assert.equal(mine.subjects[0].rules, undefined);
+  const journal = s.call('journal.get', { subjectId: s.sb1 }, s.t.teacher1).data.journal;
+  assert.deepEqual(journal.students.filter((x) => x.newcomer).map((x) => x.id), [s.b1]);
+  const progress = s.call('dir.person', { table: 'students', id: s.b1 }, s.t.dean).data.subjects[0];
+  assert.deepEqual([progress.state, progress.total], ['going', null]);
+  const before = s.snapshot();
+  const retake = s.call('ledger.addAttempt', { subjectId: s.sb1, studentId: s.b1, date: '2026-12-17', outcome: 'score', score: 30, commission: '' }, s.t.teacher1);
+  const kinds = [
+    { kind: 'mark', pairId: s.p0901, before: '', after: 'present|0|' }, { kind: 'current', unit: 1, before: '', after: '30' },
+    { kind: 'self', unit: 1, before: '', after: '10' }, { kind: 'control', unit: 1, before: '', after: '31' },
+    { kind: 'work', assignmentId: 'as_x', before: '', after: '5' }, { kind: 'exam', before: '', after: '30' },
+  ];
+  for (const res of [retake, ...kinds.map((data) => s.call('request.create', { subjectId: s.sb1, studentId: s.b1, reason: 'ошибка', ...data }, s.t.teacher1))]) {
+    assert.deepEqual(res.error.fields, [{ field: 'studentId', code: 'bad_ref' }]);
+  }
+  assert.deepEqual(s.snapshot(), before);
+
+  // the moved a2 is a newcomer of the closed sheet of the other group
+  s.store.insert('syllabi', { disciplineId: s.ds2, teacherId: s.ids.teacher2, semester: 1, planSemester: 1, status: 'approved', version: 1 });
+  applyLinesUpgrade(s.store, s.platform);
+  s.closeUnit(0, { subjectId: s.sb2, closedAt: '2026-12-16 12:00:00' });
+  applyYearUpgrade(s.store, s.platform);
+  assert.equal(s.call('journal.get', { subjectId: s.sb2 }, s.t.teacher2).data.journal.students.find((x) => x.id === s.a2)?.newcomer, true);
+});
+
+test('opening by the administrator counts by the rules of today; a new closing shows the new rows', () => {
+  const s = closed();
+  s.store.insert('settings', { key: 'scoreGood', value: '83' });
+  const word = () => s.call('ledger.get', { subjectId: s.sb1 }, s.t.dean).data.ledger.students.find((x) => x.id === s.a1).word;
+  assert.equal(word(), 'good');
+  assert.equal(s.call('ledger.reopen', { subjectId: s.sb1, unit: 0, reason: 'ошибка' }, s.t.admin).ok, true);
+  assert.equal(word(), 'fair');
+  assert.equal(closeByRequest(s).ok, true);
+  s.store.insert('settings', { key: 'scoreFair', value: '83' });
+  assert.equal(word(), 'fair');
+});
+
+test('a student sees only his own saved row', () => {
+  const s = closed();
+  const other = rowsOf(s).filter((r) => r.studentId !== s.a1);
+  const text = JSON.stringify(s.call('student.grades', {}, s.t.a1));
+  for (const x of other) assert.equal(text.includes(x.studentId) || text.includes(x.id), false);
+  assert.equal(text.includes('"total":58'), false);
+});
+
+test('open requests of a past half are stale: not waiting, not decided, not withdrawn, not counted; the rows stay', () => {
+  const s = closed();
+  const made = s.call('request.create', { kind: 'control', subjectId: s.sb1, unit: 1, studentId: s.a2, before: '25', after: '31', reason: 'ошибка' }, s.t.teacher1);
+  const id = made.data.request.id;
+  for (let i = 1; i < REQUEST.openMax; i += 1) s.request({ studentId: `sx_${i}` });
+  assert.equal(s.switchSemester().ok, true);
+  const rows = s.store.list('requests');
+  const queue = s.call('request.queue', {}, s.t.dean).data;
+  const mine = queue.requests.find((r) => r.id === id);
+  assert.deepEqual([queue.waiting, mine.status, mine.can], [0, 'stale', { decide: false, withdraw: false }]);
+  assert.equal(s.call('request.mine', {}, s.t.teacher1).data.requests.find((r) => r.id === id).status, 'stale');
+  assert.equal(s.call('home.office', {}, s.t.dean).data.requests.waiting, 0);
+  for (const who of ['teacher1', 'teacher2', 'dean', 'prorector', 'admin', 'a1']) {
+    for (const verdict of ['approve', 'reject']) {
+      const code = s.call('request.decide', { requestId: id, step: 'dean', verdict, note: 'нет' }, s.t[who]).error.code;
+      assert.equal(code, who === 'dean' ? 'past_half' : 'forbidden', who);
+    }
+    assert.equal(s.call('request.withdraw', { requestId: id }, s.t[who]).error.code, who === 'teacher1' ? 'past_half' : 'forbidden', who);
+  }
+  assert.deepEqual(s.store.list('requests'), rows);
+
+  // a new syllabus of the spring: the author files again although openMax old ones are open
+  const next = s.store.insert('syllabi', { disciplineId: s.ds1, teacherId: s.ids.teacher1, semester: 2, planSemester: 2, status: 'approved', version: 1, lineId: s.store.get('syllabi', s.syllabusId).lineId }).id;
+  s.store.insert('topics', { syllabusId: next, order: 1, unit: 1, lessonKind: 'lecture', name: 'Весна', hours: 2 });
+  s.closeUnit(1, { planSemester: 2, closedAt: '2027-01-11 12:00:00' });
+  const again = s.call('request.create', { kind: 'control', subjectId: s.sb1, unit: 1, studentId: s.a2, before: '', after: '31', reason: 'ошибка' }, s.t.teacher1);
+  assert.equal(again.ok, true, JSON.stringify(again));
 });

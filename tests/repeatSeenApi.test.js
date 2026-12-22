@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './journalSetup.js';
+import { applyYearUpgrade } from '../backend/yearUpgrade.js';
 import { LEDGER_TABLES } from '../backend/ledgerData.js';
 
 // the card of a2 through real requests: works 45, the exam 30 -> 75 fair
@@ -109,6 +110,7 @@ test('on_repeat comes before the refusal of an exhausted student', () => {
   s.failed();
   s.examRow(s.ids.a2, { no: 2, score: 20, date: '2026-12-16' });
   s.examRow(s.ids.a2, { no: 3, score: 20, date: '2026-12-17' });
+  applyYearUpgrade(s.store, s.platform);      // the saved row takes the attempts written straight into the base
   s.at('2026-12-22');
   const ask = () => s.call('ledger.addAttempt', { subjectId: s.sb1, studentId: s.ids.a2, date: '2026-12-22', outcome: 'score', score: 25, commission: 'комиссия' }, s.t.dean);
   assert.deepEqual(ask().error.fields, [{ field: 'studentId', code: 'not_allowed' }]);

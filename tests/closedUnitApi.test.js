@@ -278,6 +278,9 @@ test('student.grades: a retake, an absence and an incomplete sitting; the commis
   }
   assert.ok(third);
 
+  // the rest rewrites the attempts straight in the base: without saved rows (a base before the upgrade) the screen counts them
+  s.store.list('finalResults').forEach((r) => s.store.remove('finalResults', r.id));
+
   s.store.list('examAttempts').forEach((r) => s.store.remove('examAttempts', r.id));
   s.examRow(s.a2, { outcome: 'absent', score: null });
   assert.deepEqual(final('a2'), { status: 'absent', exam: null, total: null, word: null, tries: 1, canRetake: true, attempts: [{ no: 1, date: '2026-12-15', outcome: 'absent', score: null }] });

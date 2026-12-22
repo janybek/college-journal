@@ -14,10 +14,12 @@ import { LESSON_CLEAR, startProblem } from '../core/lesson.js';
 import { currentAttempt, selfByWork } from '../core/work.js';
 import { checkMark, checkReason, checkResultValue, markChanges, markMode, markState, normalizeMark } from '../core/journal.js';
 import { closedUnitsOf } from '../core/ledger.js';
+import { readFinal } from '../core/finals.js';
+import { overlayResult, savedFinal, savedUnits } from './savedFinals.js';
 import { relayout } from './scheduleData.js';
 import { settleLessons } from './lessonSettle.js';
 
-export const JOURNAL_TABLES = ['subjects', 'groups', 'staff', 'students', 'pairs', 'topics', 'syllabi', 'syllabusLines', 'units', 'settings', 'attendance', 'unitResults', 'assignments', 'submissions', 'closures'];
+export const JOURNAL_TABLES = ['subjects', 'groups', 'staff', 'students', 'pairs', 'topics', 'syllabi', 'syllabusLines', 'units', 'settings', 'attendance', 'unitResults', 'assignments', 'submissions', 'closures', 'finalResults'];
 
 // Every table of the journal, each read once. `settings` stays the rows of the sheet.
 export function readJournalRows(store) {
@@ -126,13 +128,12 @@ export function lastOf(list, stamp) {
 }
 
 // `rules` ({ scheme, split }) stand in for the ones of the settings: a saved result is counted by the rules of its closing day.
+// Without `rules` a closed final sheet with saved rows shows them: their rules, units and numbers.
 export function journalView(rows, platform, subjectId, user, { rules = null } = {}) {
   const subject = typeof subjectId === 'string' ? rows.subjects.find((s) => s.id === subjectId) : undefined;
   if (!subject) throw new AppError('not_found');
   const viewer = viewerOf(user);
   const settings = readSettings(rows.settings);
-  const scheme = { ...readScheme(rows.settings), ...rules?.scheme };       // editDays is not a rule of a closing
-  const split = { ...readSplit(rows.settings), ...rules?.split };
   const owner = viewer.teacher && subject.teacherId === viewer.id;
   const all = rows.pairs.filter((p) => p.subjectId === subject.id && inSemester(p.date, settings));
   const whole = viewer.manager || viewer.reader || owner;
@@ -144,6 +145,10 @@ export function journalView(rows, platform, subjectId, user, { rules = null } = 
   const now = { date: localDate(nowMs), time: localTime(nowMs) };
   const syllabus = syllabusFor(subject, rows.syllabi, settings.semester, rows.syllabusLines);
   const { planSemester, closed } = closedOfSubject(rows, subject, settings, all);
+  const saved = !rules && !partial && closed.final ? savedFinal(rows, subject.id, planSemester) : null;
+  const counted = rules || saved?.rules;
+  const scheme = { ...readScheme(rows.settings), ...counted?.scheme };       // editDays is not a rule of a closing
+  const split = { ...readSplit(rows.settings), ...counted?.split };
 
   // lessons of the pairs
   const topics = new Map(rows.topics.map((t) => [t.id, t]));
@@ -215,9 +220,13 @@ export function journalView(rows, platform, subjectId, user, { rules = null } = 
   const byName = (a, b) => compareNames(a.fullName, b.fullName) || cmp(a.id, b.id);
   const listed = rows.students.filter((s) => s.groupId === subject.groupId && s.active === true).sort(byName);
   const listedIds = new Set(listed.map((s) => s.id));
-  const known = new Set([...rawMarks.keys(), ...unitRows.keys()]);
+  const known = new Set([...rawMarks.keys(), ...unitRows.keys(), ...(saved ? saved.byStudent.keys() : [])]);
   const left = rows.students.filter((s) => !listedIds.has(s.id) && known.has(s.id)).sort(byName);
-  const students = [...listed.map((s) => ({ id: s.id, fullName: s.fullName, left: false })), ...left.map((s) => ({ id: s.id, fullName: s.fullName, left: true }))];
+  // a newcomer came to the group after the closing: he is not on the saved sheet
+  const students = [
+    ...listed.map((s) => ({ id: s.id, fullName: s.fullName, left: false, ...(saved && !saved.byStudent.has(s.id) ? { newcomer: true } : {}) })),
+    ...left.map((s) => ({ id: s.id, fullName: s.fullName, left: true })),
+  ];
 
   // units: of the syllabus in force and of the held pairs
   const unitNumbers = new Set();
@@ -230,7 +239,7 @@ export function journalView(rows, platform, subjectId, user, { rules = null } = 
     for (const p of all) if (held(p) && unitOf(p) !== null) unitNumbers.add(unitOf(p));
     for (const u of closed.units) unitNumbers.add(u);       // a closed unit stays on the sheet even when no syllabus is in force
   }
-  const unitList = [...unitNumbers].sort((a, b) => a - b);
+  const unitList = saved ? savedUnits(saved) : [...unitNumbers].sort((a, b) => a - b);
 
   const byWork = partial ? new Map() : srsByUnit(rows, subject, planSemester);
   const results = {};
@@ -238,7 +247,9 @@ export function journalView(rows, platform, subjectId, user, { rules = null } = 
     const forCount = all.map((p) => ({ id: p.id, status: p.status, lessonType: p.lessonType, unit: unitOf(p), first: p.id === first }));
     for (const s of students) {
       const selfWork = selfWorkOf(rows, subject, planSemester, s.id, nowMs, scheme.self);
-      results[s.id] = studentResults({ pairs: forCount, marks: rawMarks.get(s.id) || new Map(), unitRows: unitRows.get(s.id) || new Map(), units: unitList, scheme, split, selfWork });
+      const result = studentResults({ pairs: forCount, marks: rawMarks.get(s.id) || new Map(), unitRows: unitRows.get(s.id) || new Map(), units: unitList, scheme, split, selfWork });
+      const row = saved?.byStudent.get(s.id);
+      results[s.id] = row ? overlayResult(result, readFinal(row, saved.rules)) : result;
     }
   }
 
