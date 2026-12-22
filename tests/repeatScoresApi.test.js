@@ -2,6 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './journalSetup.js';
+import { applyYearUpgrade } from '../backend/yearUpgrade.js';
+import { DEFAULT_SCHEME, schemeToRows, splitToRows } from '../core/scoring.js';
 
 const OLD = ['closures', 'subjectExams', 'examAttempts', 'unitResults', 'attendance', 'requests'];
 
@@ -350,4 +352,51 @@ test('a newcomer of a closed sheet is no candidate and has no debt', () => {
   assert.equal(s.call('repeat.candidates', { subjectId: s.sb1 }, s.t.dean).data.halves[0].students.some((x) => x.id === id), false);
   assert.deepEqual(personOf(s, id).debts, []);
   assert.deepEqual(enrolOn(s, { studentId: id, orderDate: '2027-01-11', deadline: '2027-03-01' }).error.fields, [{ field: 'studentId', code: 'bad_ref' }]);
+});
+
+// ---- a closed card keeps the rules of its closing day ----
+
+const setRules = (s, rows) => {
+  for (const { key, value } of rows) {
+    const row = s.store.list('settings').find((r) => r.key === key);
+    if (row) s.store.update('settings', row.id, { value });
+    else s.store.insert('settings', { key, value });
+  }
+};
+
+test('a closed card shows the maxima of its closing day, an open one those of today; the upgrade fills an older card once', () => {
+  const s = setup();
+  s.failed();
+  s.switchSemester();
+  const repeatId = s.repeatCard({ works: 55, worksNote: 'реферат' });
+  s.repeatTry(repeatId);
+  const open = s.repeatCard({ studentId: s.a1, works: 40, worksNote: 'реферат' });
+  assert.equal(s.call('repeat.close', { repeatId }, s.t.dean).error, undefined);
+  const DAY = { semester: 60, exam: 40, admission: 30 };
+  setRules(s, [...splitToRows({ semester: 50, exam: 50, admission: 25 }), ...schemeToRows({ ...DEFAULT_SCHEME, good: 85 })]);
+
+  const view = (id) => s.call('repeat.get', { repeatId: id }, s.t.dean).data.repeat;
+  assert.deepEqual([view(repeatId).split, view(repeatId).scheme.good, view(repeatId).works.value], [DAY, 80, 55]);
+  assert.deepEqual([view(open).split.semester, view(open).scheme.good], [50, 85]);
+  assert.equal(s.call('repeat.mine', {}, s.t.a2).data.repeats[0].works.max, 60);
+  assert.equal(s.call('student.grades', {}, s.t.a2).data.repeats[0].works.max, 60);
+  assert.equal(s.call('dir.person', { table: 'students', id: s.a2 }, s.t.dean).data.repeats[0].works.max, 60);
+
+  // a second start writes nothing; a card of a version before the column is filled by the rules of today, once
+  const upgrade = () => { s.spy.reset(); applyYearUpgrade(s.store, s.platform); };
+  const kept = s.store.get('repeats', repeatId).finalRules;
+  applyYearUpgrade(s.store, s.platform);
+  assert.equal(s.store.get('repeats', repeatId).finalRules, kept);
+  s.store.update('repeats', repeatId, { finalRules: '' });
+  applyYearUpgrade(s.store, s.platform);
+  const filled = s.store.get('repeats', repeatId);
+  assert.deepEqual([JSON.parse(filled.finalRules).split.semester, filled.finalSemester, filled.finalAt === filled.closedAt], [50, 55, true]);
+  const before = s.snapshot();
+  upgrade();
+  assert.deepEqual(s.snapshot(), before);
+  assert.equal(s.store.get('repeats', open).finalRules || '', '');
+
+  assert.equal(s.call('repeat.reopen', { repeatId, reason: 'ошибка при вводе' }, s.t.admin).error, undefined);
+  assert.equal(s.store.get('repeats', repeatId).finalRules, '');
+  assert.equal(view(repeatId).split.semester, 50);
 });

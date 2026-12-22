@@ -260,7 +260,7 @@ export const SCHEMA = {
       col('createdBy', 'кто записал'), col('createdAt', 'когда записан'), col('updatedBy', 'кто изменил'), col('updatedAt', 'когда изменено'),
       col('closedBy', 'кто закрыл'), col('closedAt', 'когда закрыт'),
       col('finalSemester', 'итог: семестр', 'int'), col('finalStatus', 'итог: результат'), col('finalExam', 'итог: экзамен', 'int'),
-      col('finalTotal', 'итог: баллы', 'int'), col('finalWord', 'итог: оценка'), col('finalAt', 'итог: когда сохранён')],
+      col('finalTotal', 'итог: баллы', 'int'), col('finalWord', 'итог: оценка'), col('finalAt', 'итог: когда сохранён'), col('finalRules', 'итог: правила')],
   },
   repeatAttempts: {
     sheet: 'Попытки экзамена повтора', prefix: 'rx',

@@ -6,7 +6,7 @@ import { readSettings } from '../core/settings.js';
 import { readScheme, readSplit } from '../core/scoring.js';
 import { semesterHalf } from '../core/syllabus.js';
 import { FINAL_UNIT, activeClosure } from '../core/ledger.js';
-import { finalFields } from '../core/finals.js';
+import { finalFields, parseRules, rulesText } from '../core/finals.js';
 import { isMain, repeatResult } from '../core/repeat.js';
 import { halfOrder, yearOf } from '../core/year.js';
 import { LEDGER_TABLES, examRowsOf } from './ledgerData.js';
@@ -105,12 +105,16 @@ function upgrade(store, platform) {
     }
   }
 
-  // Closed repeat cards without a saved result, or closed again since it was saved: counted once by the rules of today.
-  const cards = rows.repeats.filter((c) => isMain(c) && (c.finalAt || '') !== (c.closedAt || ''));
+  // Closed repeat cards without a saved result, or closed again since it was saved: counted once by the rules of today. A saved
+  // one without the rules of its closing (a version before them) gets those of today, its numbers stay.
+  const stale = (c) => (c.finalAt || '') !== (c.closedAt || '');
+  const cards = rows.repeats.filter((c) => isMain(c) && (stale(c) || !parseRules(c.finalRules)));
   if (cards.length > 0) {
+    const finalRules = rulesText(rules.scheme, rules.split);
     store.updateMany('repeats', cards.map((card) => {
+      if (!stale(card)) return { id: card.id, patch: { finalRules } };
       const r = repeatResult({ card, attempts: attemptsOfCard(rows, card), ...rules });
-      return { id: card.id, patch: { finalSemester: r.semester, finalStatus: r.status, finalExam: r.exam, finalTotal: r.total, finalWord: r.word || '', finalAt: card.closedAt } };
+      return { id: card.id, patch: { finalSemester: r.semester, finalStatus: r.status, finalExam: r.exam, finalTotal: r.total, finalWord: r.word || '', finalAt: card.closedAt, finalRules } };
     }));
     done.repeats = cards.length;
   }

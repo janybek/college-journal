@@ -3,6 +3,7 @@
 import { AppError } from '../core/errors.js';
 import { localDate, localTime, mondayOf, addDays } from '../core/dates.js';
 import { readSettings, readExtra } from '../core/settings.js';
+import { yearOf } from '../core/year.js';
 import { readScheme } from '../core/scoring.js';
 import { compareNames } from '../core/names.js';
 import { isSubstitution } from '../core/schedule.js';
@@ -38,7 +39,7 @@ export function staffCard(store, platform, user, id, from) {
   const nowMs = platform.now();
   const today = localDate(nowMs);
   const head = {
-    table: 'staff', today, time: localTime(nowMs), semester: null,
+    table: 'staff', today, year: null, time: localTime(nowMs), semester: null,
     person: { id: person.id, fullName: person.fullName, roles: roleList(person.roles), active: person.active === true },
     teacher: null,
   };
@@ -82,6 +83,7 @@ export function staffCard(store, platform, user, id, from) {
 
   return {
     ...head,
+    year: yearOf(settings.semesterStart),
     semester: settings.semester,
     teacher: {
       weekPairs, hours: hoursOf(weekPairs), subjects: subjectRows.length, unfilled: unfilledPairs.length + unfilledUnits.length,

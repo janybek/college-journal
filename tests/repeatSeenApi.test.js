@@ -30,7 +30,7 @@ test('the student sees the own card in student.grades and repeat.mine, nobody el
   const card = g().repeats[0];
   assert.deepEqual([card.subjectName, card.planSemester, card.orderNo, card.works, card.attempts, card.exam, card.overdue], ['Информатика', 1, '15-с', { value: 45, note: 'Реферат', max: 60 }, [{ no: 1, date: '2027-01-15', outcome: 'score', score: 30 }], 30, false]);
   const mine = s.call('repeat.mine', {}, s.t.a2);
-  assert.deepEqual([mine.ok, Object.keys(mine.data).sort(), mine.data.repeats.length, mine.data.split.semester], [true, ['repeats', 'split', 'today'], 1, 60]);
+  assert.deepEqual([mine.ok, Object.keys(mine.data).sort(), mine.data.repeats.length, mine.data.split.semester], [true, ['repeats', 'split', 'today', 'year'], 1, 60]);
 
   const own = JSON.stringify(g()) + JSON.stringify(mine.data);
   const attemptId = s.store.list('repeatAttempts')[0].id;

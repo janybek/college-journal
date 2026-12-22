@@ -5,6 +5,7 @@ import { AppError } from '../core/errors.js';
 import { localDate, localDateTime } from '../core/dates.js';
 import { readSplit, readScheme } from '../core/scoring.js';
 import { checkReason } from '../core/journal.js';
+import { rulesText } from '../core/finals.js';
 import { examText } from '../core/exam.js';
 import { checkRepeatAttempt, checkWorks, closeState, isOverdue, repeatResult } from '../core/repeat.js';
 import { viewerOf } from './journalData.js';
@@ -124,7 +125,7 @@ export function closeRepeat(store, platform, data, user) {
   if (state.retakesLeft && data.acceptFail !== true) throw invalid([{ field: 'acceptFail', code: 'required' }]);
   const at = localDateTime(platform.now());
   const row = saved(store, card, { status: state.outcome, closedBy: user.id, closedAt: at, updatedBy: user.id, updatedAt: at,
-    finalSemester: result.semester, finalStatus: result.status, finalExam: result.exam, finalTotal: result.total, finalWord: result.word || '', finalAt: at });
+    finalSemester: result.semester, finalStatus: result.status, finalExam: result.exam, finalTotal: result.total, finalWord: result.word || '', finalAt: at, finalRules: rulesText(scheme, split) });
   store.insertMany('changeLog', [logRow(at, user, card, 'status', 'open', state.outcome)]);
   return { repeat: cardView(rows, platform, row, user) };
 }
@@ -143,7 +144,7 @@ export function reopenRepeat(store, platform, data, user) {
   if (problem) throw invalid([problem]);
   const at = localDateTime(platform.now());
   const row = saved(store, card, { status: 'open', closedBy: '', closedAt: '', updatedBy: user.id, updatedAt: at,
-    finalSemester: null, finalStatus: '', finalExam: null, finalTotal: null, finalWord: '', finalAt: '' });
+    finalSemester: null, finalStatus: '', finalExam: null, finalTotal: null, finalWord: '', finalAt: '', finalRules: '' });
   store.insertMany('changeLog', [logRow(at, user, card, 'status', card.status, 'open', data.reason.trim())]);
   return { repeat: cardView(rows, platform, row, user) };
 }

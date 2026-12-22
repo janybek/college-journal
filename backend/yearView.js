@@ -8,6 +8,7 @@ export const ALL_YEARS = ['repeat.list', 'repeat.mine', 'repeat.get', 'repeat.ca
   'repeat.saveAttempt', 'repeat.close', 'repeat.reopen', 'journal.log', 'dir.remove', 'settings.get', 'settings.save', 'settings.restoreHalf'];
 
 const OF_SUBJECT = ['weekTemplate', 'pairs', 'assignments'];
+const KEPT = ['settings', 'subjects', 'pairs', 'assignments'];    // read once until written
 const WRITES = ['insert', 'insertMany', 'update', 'updateMany', 'remove', 'removeMany'];
 
 // Every year's rows, whether `store` is filtered or not.
@@ -15,9 +16,9 @@ export const everyYear = (store, name) => (store.every ? store.every(name) : sto
 
 // `known`: tables the caller has already read in this request ({ subjects }).
 export function yearView(store, known = {}) {
-  const seen = new Map(Object.entries(known));        // 'settings' and 'subjects': read once until written
+  const seen = new Map(Object.entries(known));        // the rows of KEPT
   const every = (name) => {
-    if (name !== 'settings' && name !== 'subjects') return store.list(name);
+    if (!KEPT.includes(name)) return store.list(name);
     if (!seen.has(name)) seen.set(name, store.list(name));
     return [...seen.get(name)];
   };
@@ -67,7 +68,7 @@ export function yearView(store, known = {}) {
     const gone = hidden();
     if (gone.size === 0) return false;
     const subject = (id) => gone.has(id);
-    const of = (table) => (id) => store.list(table).some((r) => r.id === id && gone.has(r.subjectId));
+    const of = (table) => (id) => every(table).some((r) => r.id === id && gone.has(r.subjectId));
     const pair = of('pairs');
     const assignment = of('assignments');
     const checks = { subjectId: [subject], pairId: [pair], assignmentId: [assignment], id: [subject, pair, assignment] };

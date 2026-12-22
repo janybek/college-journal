@@ -93,7 +93,7 @@ export function studentCard(store, platform, user, id) {
   const repeats = studentRepeats({ ...rows, allSubjects: everyYear(store, 'subjects') }, platform, student.id);
   const debts = debtsOf(rows, student, settings);
   return {
-    table: 'students', today: localDate(platform.now()), semester: settings.semester,
+    table: 'students', today: localDate(platform.now()), year: yearOf(settings.semesterStart), semester: settings.semester,
     student: { id: student.id, fullName: student.fullName, cardNo: student.cardNo, groupId: student.groupId, groupName: group ? group.name : '', active: student.active === true },
     totals: { attendance: figures.attendance.percent, absent: figures.attendance.absent, average: figures.average, risk: figures.risk, repeats: repeats.length, debts: debts.length },
     subjects: items.map(({ subject, progress, row }) => ({

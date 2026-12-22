@@ -4,7 +4,7 @@ import { closedUnitsOf } from '../../core/ledger.js';
 import { syllabusFor } from '../../core/syllabus.js';
 import { switchKind, halfOrder, yearOf } from '../../core/year.js';
 import { settleLessons } from '../lessonSettle.js';
-import { backOf, halfRows, hasData, ofYear, switchInfo } from '../halfData.js';
+import { PREV_HALF_TO, backOf, halfKey, halfRows, hasData, keptFor, ofYear, switchInfo } from '../halfData.js';
 import {
   DEFAULT_BELLS, PAIR_MINUTES, readSettings, validateSettings, settingsToRows, readExtra, validateExtra, extraToRows, inExam,
   readPrevHalf, prevHalfRow,
@@ -149,10 +149,21 @@ function save(data, ctx) {
     const ids = new Set(stamped.map((s) => s.id));
     rows.subjects = rows.subjects.map((s) => (ids.has(s.id) ? { ...s, year: stamp } : s));
   }
-  const left = kind === 'switch' ? [prevHalfRow({
-    year, semester: before.semester, semesterStart: before.semesterStart, semesterEnd: before.semesterEnd, holidays: before.holidays,
-    examStart: old.examStart, examEnd: old.examEnd,
-  })] : [];
+  // The previous half kept for the way back. A return to it by dates forgets it; an empty half being left (a typo in the year) does
+  // not replace the one that is still right before the new half.
+  let left = [];
+  if (kind === 'switch') {
+    const kept = readPrevHalf(rowsNow);
+    const steps = kept ? halfOrder({ year: next, semester: settings.semester }) - halfOrder(kept) : null;
+    const mine = new Set(ofYear(rows.subjects, year).map((s) => s.id));
+    if (steps === 0) left = [prevHalfRow(null)];
+    else if (steps !== 1 || hasData(rows, mine, before, kept)) left = [prevHalfRow({
+      year, semester: before.semester, semesterStart: before.semesterStart, semesterEnd: before.semesterEnd, holidays: before.holidays,
+      examStart: old.examStart, examEnd: old.examEnd,
+    })];
+  }
+  // The way back follows the half: after a switch, and after a typo corrected without one.
+  if (kind === 'switch' || (kind === 'fix' && keptFor(rowsNow, before))) left.push({ key: PREV_HALF_TO, value: halfKey(settings) });
   rows.settings = writeSettings(store, rowsNow, [...settingsToRows(value), ...(hasExtra || kind === 'switch' ? extraToRows(extra) : []), ...left]);
   if (moved) layYear(store, rows, settings);
   let examPairs = 0;

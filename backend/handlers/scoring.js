@@ -1,5 +1,9 @@
 import { AppError } from '../../core/errors.js';
 import { readSettings } from '../../core/settings.js';
+import { semesterHalf } from '../../core/syllabus.js';
+import { yearOf } from '../../core/year.js';
+import { backOf, halfRows } from '../halfData.js';
+import { everyYear } from '../yearView.js';
 import { FINAL_UNIT } from '../../core/ledger.js';
 import { liveAttempts } from '../../core/exam.js';
 import { DEFAULT_SCHEME, DEFAULT_SPLIT, readScheme, readSplit, validateScheme, validateSplit, schemeToRows, splitToRows } from '../../core/scoring.js';
@@ -13,9 +17,16 @@ const PAIR_FIELDS = ['attendance', 'activity', 'current', 'self', 'control', 'mi
 const WORD_FIELDS = ['fair', 'good', 'excellent'];
 const SPLIT_FIELDS = ['semester', 'exam', 'admission'];
 
-// The closings of the half of the year in force: not reopened, closed since the semester began (without a start date, all of them).
-function activeClosures(closures, semesterStart) {
-  return closures.filter((c) => c.reopenedAt === '' && (semesterStart === '' || String(c.closedAt).slice(0, 10) >= semesterStart));
+// Is a record (dated by `stamp`) of a half whose scoring must stay: the current one and, while it can be brought back, the one before
+// it. A record of a subject of another year, or of another half, holds nothing.
+function keptBy(rows) {
+  const settings = readSettings(rows.settings);
+  const halves = [{ year: yearOf(settings.semesterStart), semester: settings.semester, start: settings.semesterStart }];
+  const back = backOf(rows, settings);
+  if (back) halves.push(back);
+  const years = new Map(rows.subjects.map((s) => [s.id, s.year]));
+  return (r, stamp) => years.has(r.subjectId) && halves.some((h) => (h.year === null || (years.get(r.subjectId) ?? h.year) === h.year)
+    && (!Number.isInteger(r.planSemester) || semesterHalf(r.planSemester) === h.semester) && String(r[stamp]).slice(0, 10) >= h.start);
 }
 
 // The best exam score already entered of the subjects whose final sheet is still open (the live attempts of each student).
@@ -45,17 +56,17 @@ function save(data, ctx) {
   const { value, errors } = validateScheme(data.scheme);
   const checked = withSplit ? validateSplit(data.split) : null;
   const all = checked ? [...errors, ...checked.errors] : errors;
-  const settings = store.list('settings');
-  const closures = store.list('closures');
-  const attempts = store.list('examAttempts');
+  const rows = halfRows({ list: (name) => everyYear(store, name) });     // the previous half may be of another year
+  const { settings, closures } = rows;
+  const kept = keptBy(rows);
   if (checked && checked.errors.length === 0) {
-    const best = highestExamScore(attempts, closures);
+    const best = highestExamScore(rows.examAttempts.filter((a) => kept(a, 'updatedAt')), closures);
     if (best !== null && best > checked.value.exam) all.push({ field: 'exam', code: 'too_small' });
   }
   if (all.length > 0) throw new AppError('invalid', { fields: all });
   const was = readScheme(settings);
   const wasSplit = readSplit(settings);
-  const live = activeClosures(closures, readSettings(settings).semesterStart);
+  const live = closures.filter((c) => c.reopenedAt === '' && kept(c, 'closedAt'));
   const changed = (fields, a, b) => fields.some((f) => a[f] !== b[f]);
   if (changed(PAIR_FIELDS, was, value) && live.length > 0) throw new AppError('units_closed');
   const finalShut = live.some((c) => c.unit === FINAL_UNIT);

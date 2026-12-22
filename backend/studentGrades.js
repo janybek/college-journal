@@ -2,6 +2,7 @@
 import { localDate } from '../core/dates.js';
 import { FIXED_STATUSES } from '../core/schema.js';
 import { readSettings } from '../core/settings.js';
+import { yearOf } from '../core/year.js';
 import { readScheme, readSplit } from '../core/scoring.js';
 import { inSemester } from '../core/topics.js';
 import { syllabusFor } from '../core/syllabus.js';
@@ -61,6 +62,7 @@ export function studentGrades(rows, platform, user) {
   const split = readSplit(rows.settings);
   const splitOut = { semester: split.semester, exam: split.exam, admission: split.admission };
   const today = localDate(platform.now());
+  const year = yearOf(settings.semesterStart);
   const schemeOut = {
     attendance: scheme.attendance, activity: scheme.activity, current: scheme.current, self: scheme.self, control: scheme.control,
     minimum: scheme.minimum, fair: scheme.fair, good: scheme.good, excellent: scheme.excellent,
@@ -69,7 +71,7 @@ export function studentGrades(rows, platform, user) {
   const repeats = studentRepeats(rows, platform, me);
   const repeatKey = repeats.length > 0 ? { repeats } : {};
   const myCards = (rows.repeats || []).filter((c) => c.studentId === me);
-  if (!groupId) return { today, scheme: schemeOut, split: splitOut, subjects: [], stateExams: [], ...repeatKey };
+  if (!groupId) return { today, year, scheme: schemeOut, split: splitOut, subjects: [], stateExams: [], ...repeatKey };
 
   // the own marks only: of one pair the last row
   const mine = new Map();
@@ -148,5 +150,5 @@ export function studentGrades(rows, platform, user) {
         ...(card ? { repeat: repeatMark(card, attemptsOfCard({ repeatAttempts: rows.repeatAttempts || [] }, card), scheme, split) } : {}),
       };
     });
-  return { today, scheme: schemeOut, split: splitOut, subjects, stateExams: studentStateExams(rows, groupId, me, scheme), ...repeatKey };
+  return { today, year, scheme: schemeOut, split: splitOut, subjects, stateExams: studentStateExams(rows, groupId, me, scheme), ...repeatKey };
 }

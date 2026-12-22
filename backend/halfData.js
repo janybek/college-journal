@@ -5,7 +5,7 @@ import { inSemester } from '../core/topics.js';
 import { semesterHalf, syllabusFor } from '../core/syllabus.js';
 import { compareNames } from '../core/names.js';
 import { readPrevHalf } from '../core/settings.js';
-import { yearOf } from '../core/year.js';
+import { halfOrder, yearOf } from '../core/year.js';
 import { FINAL_UNIT } from '../core/ledger.js';
 import { closedOfSubject } from './journalData.js';
 import { isLiveRequest } from './requestData.js';
@@ -58,10 +58,15 @@ export function switchInfo(rows, settings, year) {
   return { unclosed, noExam, requests };
 }
 
+export const PREV_HALF_TO = 'prevHalfTo';
+export const halfKey = (settings) => String(halfOrder({ year: yearOf(settings.semesterStart), semester: settings.semester }));
+export const keptFor = (rows, settings) => rows.find((r) => r.key === PREV_HALF_TO)?.value === halfKey(settings);
+
 // The previous half, while nothing is done in the current one. -> { year, semester, start, end } | null
 export function backOf(rows, settings) {
   const prev = readPrevHalf(rows.settings);
-  if (!prev) return null;
+  // Only from the half the row was kept for: an older version moves the half and leaves both rows as they were.
+  if (!prev || !keptFor(rows.settings, settings)) return null;
   const current = new Set(ofYear(rows.subjects, yearOf(settings.semesterStart)).map((s) => s.id));
   if (hasData(rows, current, settings, prev)) return null;
   // Closings, unit results and exam rows are looked up by the semester of the plan: a syllabus that changed it since would lose them from

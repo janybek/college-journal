@@ -295,3 +295,122 @@ test('a past half typed by hand with the current credit week answers past_half',
   assert.equal(save(s, AUTUMN, { extra: get(s).extra, confirm: true }).error.code, 'past_half');
   assert.deepEqual(s.snapshot(), before);
 });
+
+// ---- the fix wave after the final review ----
+
+const scoring = (s, scheme = {}, split = {}) => {
+  const now = s.call('scoring.get', {}, s.t.admin).data;
+  return s.call('scoring.save', { scheme: { ...now.scheme, ...scheme }, split: { ...now.split, ...split } }, s.t.admin);
+};
+const PAIRS = { attendance: 10, activity: 20 };
+
+for (const [name, typo] of [['forward', half('2028-01-11', '2028-05-30', 2)], ['backward', half('2026-01-11', '2026-05-30', 2)]]) {
+  test(`a typo ${name} in the year, then the right spring: the way back still opens the autumn`, () => {
+    const s = setup();
+    s.failed();
+    s.at('2027-01-11');
+    const students = ledger(s).ledger.students;
+    assert.equal(save(s, typo, { confirm: true }).ok, true);
+    assert.equal(save(s, SPRING, { confirm: true }).ok, true);
+    assert.deepEqual(get(s).back, { year: 2026, semester: 1, start: AUTUMN.semesterStart, end: AUTUMN.semesterEnd });
+    assert.equal(restore(s).ok, true);
+    assert.equal(get(s).settings.semesterStart, AUTUMN.semesterStart);
+    assert.deepEqual(s.call('journal.list', {}, s.t.dean).data.subjects.map((x) => x.subjectId).sort(), [s.sb1, s.sb2].sort());
+    assert.deepEqual(ledger(s).ledger.students, students);
+  });
+}
+
+test('the autumn typed by dates from a typo backward is a return: nothing is kept as a previous half', () => {
+  const s = setup();
+  s.failed();
+  s.at('2027-01-11');
+  assert.equal(save(s, half('2026-01-11', '2026-05-30', 2), { confirm: true }).ok, true);
+  assert.equal(save(s, AUTUMN, { confirm: true }).ok, true);
+  assert.equal(prevRow(s), '');
+});
+
+test('a previous half kept from long ago is never offered: an older version moved the half without knowing of it', () => {
+  const s = setup();
+  s.failed();
+  s.switchSemester();
+  for (const [key, value] of [['semesterStart', '2028-01-11'], ['semesterEnd', '2028-05-30']]) {
+    s.store.update('settings', s.store.list('settings').find((r) => r.key === key).id, { value });
+  }
+  s.at('2028-01-11');
+  assert.equal(get(s).back, null);
+  const before = s.snapshot();
+  assert.equal(restore(s).error.code, 'past_half');
+  assert.deepEqual(s.snapshot(), before);
+});
+
+test('while the previous half can be brought back, its closed units keep the points for a pair', () => {
+  const s = setup();
+  s.unitNumbers();
+  s.at('2026-12-17');
+  s.closeUnit(1);
+  const students = ledger(s).ledger.students;
+  assert.equal(scoring(s, PAIRS).error.code, 'units_closed');
+  assert.equal(s.switchSemester().ok, true);
+  assert.equal(scoring(s, PAIRS).error.code, 'units_closed');
+  assert.equal(restore(s).ok, true);
+  assert.deepEqual(ledger(s).ledger.students, students);
+
+  s.switchSemester();
+  s.call('schedule.generate', {}, s.t.dean);
+  s.store.update('pairs', s.store.list('pairs').find((p) => p.date >= SPRING.semesterStart).id, { status: 'closed' });
+  assert.equal(get(s).back, null);
+  assert.equal(scoring(s, PAIRS).error, undefined);
+});
+
+test('the closed final of the returnable half keeps the words and the split', () => {
+  const s = setup();
+  s.failed();
+  s.switchSemester();
+  assert.equal(scoring(s, {}, { semester: 50, exam: 50, admission: 25 }).error.code, 'final_closed');
+  assert.equal(scoring(s, { good: 85 }).error.code, 'final_closed');
+});
+
+test('an exam score of a past year does not hold the maximum of the exam; one of the returnable half does', () => {
+  const s = setup();
+  s.at('2026-10-01');
+  s.examHead();
+  s.examRow(s.a1, { score: 38 });
+  const lower = () => scoring(s, {}, { semester: 65, exam: 35 });
+  const tooSmall = [{ field: 'exam', code: 'too_small' }];
+  assert.deepEqual(lower().error.fields, tooSmall);
+  s.switchSemester();
+  assert.deepEqual(lower().error.fields, tooSmall);
+  s.newYear();
+  s.addYearSubject();
+  assert.equal(lower().error, undefined);
+});
+
+test('pairs and assignments are read once when a request of a past year is in the base', () => {
+  const s = setup();
+  s.failed();
+  s.request();
+  s.newYear();
+  const id = s.addYearSubject();
+  s.request({ subjectId: id, createdAt: '2027-08-25 10:00:00' });
+  for (const [action, who] of [['home.office', 'admin'], ['request.queue', 'dean'], ['request.mine', 'teacher1']]) {
+    s.spy.reset();
+    assert.equal(s.call(action, {}, s.t[who]).error, undefined, action);
+    assert.deepEqual([action, s.spy.lists.pairs <= 1, s.spy.lists.assignments <= 1], [action, true, true]);
+  }
+});
+
+test('the answers about repeats, grades and a person carry the year of the journal', () => {
+  const s = setup();
+  s.failed();
+  const repeatId = s.repeatCard();
+  s.newYear();
+  for (const [action, data, who] of [['repeat.list', {}, 'dean'], ['repeat.get', { repeatId }, 'dean'], ['repeat.candidates', {}, 'dean'],
+    ['repeat.candidates', { subjectId: s.sb1 }, 'dean'], ['repeat.mine', {}, 'a2'], ['student.grades', {}, 'a2'],
+    ['dir.person', { table: 'students', id: s.a2 }, 'dean'], ['dir.person', { table: 'staff', id: s.ids.teacher1 }, 'dean']]) {      // a person who teaches
+    s.spy.reset();
+    const res = s.call(action, data, s.t[who]);
+    assert.equal(res.error, undefined, action);
+    const answer = action === 'repeat.get' ? res.data.repeat : res.data;
+    assert.deepEqual([action, answer.year, s.spy.lists.settings <= 1], [action, 2027, true]);
+  }
+});

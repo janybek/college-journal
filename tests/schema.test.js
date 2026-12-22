@@ -128,7 +128,7 @@ test('repeat course tables: repeats, repeatAttempts and the constants', () => {
     ['kind', 'string'], ['orderNo', 'string'], ['orderDate', 'string'], ['deadline', 'string'], ['teacherId', 'string'], ['prevSemester', 'int'], ['prevAdmitted', 'bool'],
     ['prevStatus', 'string'], ['prevExam', 'int'], ['prevTotal', 'int'], ['prevWord', 'string'], ['prevAttempts', 'string'], ['prevRepeatId', 'string'], ['works', 'int'],
     ['worksNote', 'string'], ['status', 'string'], ['createdBy', 'string'], ['createdAt', 'string'], ['updatedBy', 'string'], ['updatedAt', 'string'], ['closedBy', 'string'], ['closedAt', 'string'],
-    ['finalSemester', 'int'], ['finalStatus', 'string'], ['finalExam', 'int'], ['finalTotal', 'int'], ['finalWord', 'string'], ['finalAt', 'string']]);
+    ['finalSemester', 'int'], ['finalStatus', 'string'], ['finalExam', 'int'], ['finalTotal', 'int'], ['finalWord', 'string'], ['finalAt', 'string'], ['finalRules', 'string']]);
   assert.deepEqual(SCHEMA.repeatAttempts.columns.map((c) => [c.key, c.type]), [['id', 'string'], ['repeatId', 'string'], ['no', 'int'], ['date', 'string'], ['outcome', 'string'],
     ['score', 'int'], ['commission', 'string'], ['updatedBy', 'string'], ['updatedAt', 'string']]);
   assert.deepEqual(['repeats', 'repeatAttempts'].map((t) => [SCHEMA[t].sheet, SCHEMA[t].prefix]), [['Повторный курс', 'rp'], ['Попытки экзамена повтора', 'rx']]);
