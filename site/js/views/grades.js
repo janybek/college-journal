@@ -2,7 +2,7 @@ import { call } from '../api.js';
 import { t } from '../i18n.js';
 import { el, errorKey, badge, emptyState, pageHeader, refresh } from '../ui.js';
 import { icon } from '../icons.js';
-import { unitLine, absenceList, pointsText, semesterLine, admissionLine, examLines, stateExamLine } from '../journal.js';
+import { unitLine, absenceList, pointsText, semesterLine, admissionLine, examLines, stateExamLine, subjectRules } from '../journal.js';
 import { attemptLines, SCORE_MAX } from '../ledger.js';
 import { dayText } from '../announce.js';
 import { studentCard, finalWithRepeat } from '../repeat.js';
@@ -28,8 +28,8 @@ export function render(root, params = {}) {
     root.append(pageHeader({ id: 'gr-title', title: t('grades.title') }), failedOrLoading());
     return;
   }
-  const { scheme, subjects, split, stateExams, repeats } = state.data;
-  if (!detail) root.append(listScreen(subjects, scheme, split, Array.isArray(stateExams) ? stateExams : [], Array.isArray(repeats) ? repeats : []));
+  const { scheme, subjects, split, stateExams, repeats, today } = state.data;
+  if (!detail) root.append(listScreen(subjects, scheme, split, Array.isArray(stateExams) ? stateExams : [], Array.isArray(repeats) ? repeats : [], today));
   else {
     const subject = subjects.find((s) => s.subjectId === params.subjectId);
     root.append(subject ? detailScreen(subject, scheme, split) : notFound());
@@ -64,9 +64,9 @@ function failedOrLoading() {
 
 // ---- #/grades: a card for each subject ----
 
-function listScreen(subjects, scheme, split, stateExams, repeats) {
+function listScreen(subjects, scheme, split, stateExams, repeats, today) {
   const head = pageHeader({ id: 'gr-title', title: t('grades.title'), lead: t('home.gradesLead') });
-  if (subjects.length === 0) return el('div', { class: 'gr' }, head, emptyState('chart', el('p', {}, t('grades.empty'))), repeatBlock(repeats, split), stateExamBlock(stateExams));
+  if (subjects.length === 0) return el('div', { class: 'gr' }, head, emptyState('chart', el('p', {}, t('grades.empty'))), repeatBlock(repeats, split, today), stateExamBlock(stateExams));
   return el('div', { class: 'gr' }, head,
     el('ul', { class: 'gr-list' }, subjects.map((subject) => el('li', {},
       el('a', { class: 'card gr-card', href: '#/grades/' + encodeURIComponent(subject.subjectId) },
@@ -77,7 +77,7 @@ function listScreen(subjects, scheme, split, stateExams, repeats) {
           icon('chevron', 'gr-card__go')),
         summary(subject, scheme, split, false))))),
     subjects.some((subject) => subject.units.some((unit) => unit.selfWork)) ? el('a', { class: 'button button--secondary gr-tasks', id: 'gr-tasks', href: '#/tasks' }, t('grades.myTasks')) : null,
-    repeatBlock(repeats, split),
+    repeatBlock(repeats, split, today),
     stateExamBlock(stateExams),
     howBlock(scheme));
 }
@@ -97,7 +97,7 @@ function detailScreen(subject, scheme, split) {
       subject.pairs.length === 0 ? el('p', { class: 'muted gr-none' }, t('grades.noPairs'))
         : el('ul', { class: 'gr-pairs' }, subject.pairs.slice().reverse().map((pair) => pairRow(pair, true)))),
     subject.units.some((unit) => unit.selfWork) ? el('a', { class: 'button button--secondary gr-tasks', id: 'gr-tasks', href: '#/tasks' }, t('grades.myTasks')) : null,
-    howBlock(scheme),
+    howBlock(subjectRules(subject, scheme, split).scheme),
     el('a', { class: 'button button--secondary gr-back', href: '#/grades' }, t('grades.back')));
 }
 
@@ -122,7 +122,8 @@ function pairRow(pair, withPoints) {
 
 // ---- The totals of a subject, the same on the card and at the top of the details ----
 
-function summary(subject, scheme, split, detail) {
+function summary(subject, general, generalSplit, detail) {
+  const { scheme, split } = subjectRules(subject, general, generalSplit);
   const blocks = [];
   for (const unit of subject.units) blocks.push(unitBlock(unit, scheme));
   if (subject.outside && subject.outside.possible > 0) {
@@ -134,12 +135,13 @@ function summary(subject, scheme, split, detail) {
   let semesterEl = null;
   const semester = semesterLine(subject, split);
   const admission = admissionLine(subject, split);
-  const repeat = finalWithRepeat(subject, split);
-  if (semester) {
+  const repeat = finalWithRepeat(subject, generalSplit);     // a repeat is counted by today's settings
+  const exams = examLines(subject, split);
+  if (semester || exams.length > 0) {
     semesterEl = el('div', { class: 'gr-semester' },
-      el('p', { class: 'gr-final' }, el('span', { class: 'gr-final__text' }, t(semester.key, semester.params))),
+      semester ? el('p', { class: 'gr-final' }, el('span', { class: 'gr-final__text' }, t(semester.key, semester.params))) : null,
       admission ? el('p', { class: `gr-admission gr-admission--${admission.tone}` }, t(admission.key, admission.params)) : null,
-      ...examLines(subject, split).map((line) => el('p', { class: `gr-admission gr-admission--${line.tone} gr-exam`, 'data-line': line.key },
+      ...exams.map((line) => el('p', { class: `gr-admission gr-admission--${line.tone} gr-exam`, 'data-line': line.key },
         t(line.key, line.params), line.word ? [' ', badge(t('journal.grade.' + line.word), wordTone(line.word))] : null)),
       detail ? attemptHistory(subject) : null);
     out.unshift(semesterEl);
@@ -195,12 +197,12 @@ function attemptHistory(subject) {
 
 // ---- «Повторный курс»: a card for each repeat of the student (only the own ones; the server gives no ids and no commission) ----
 
-function repeatBlock(repeats, split) {
+function repeatBlock(repeats, split, today) {
   if (repeats.length === 0) return null;
   return el('section', { class: 'gr-section gr-repeat', id: 'gr-repeat', 'aria-labelledby': 'gr-repeat-title' },
     el('h2', { class: 'gr-section__title', id: 'gr-repeat-title' }, t('grades.repeat.title')),
     el('ul', { class: 'gr-pairs' }, repeats.map((item) => {
-      const card = studentCard(item, split);
+      const card = studentCard(item, split, today);
       const [kind, ...rest] = card.lines;
       const attempts = item.attempts.length > 0 ? attemptLines(item.attempts) : [];
       return el('li', { class: 'gr-pair gr-repeat__card' + (item.status === 'open' && item.overdue ? ' is-overdue' : ''), 'data-status': item.status },

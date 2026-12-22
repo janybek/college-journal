@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { REPEAT_STATES, EXAM_TRIES_MAX, stateOf, stateBadge, filterOptions, filterRepeats, prevLine, totalLine, enrolDraft, retakesLeft, orderLine,
   worksState, admissionLine, attemptForm, fixTarget, closeNote, canClose, homeRepeats, studentCard, finalWithRepeat, homeRepeat } from '../site/js/repeat.js';
+import { semesterWithYear } from '../site/js/year.js';
 import { EXAM } from '../core/exam.js';
 import ru from '../site/js/i18n/ru.js';
 import ky from '../site/js/i18n/ky.js';
@@ -391,4 +392,18 @@ test('the dictionaries have the grades.repeat.* and home.repeat.* keys in three 
       assert.doesNotMatch(dict[key], /\b(60|40|100)\b/, key);
     }
   }
+});
+
+test('prevLine: admitted with no exam has its own words', () => {
+  assert.deepEqual(prevLine({ status: 'none', semester: 45 }, { semester: 60, exam: 40 }), { key: 'repeat.prev.none', params: { semester: 45 } });
+  assert.equal(ru['repeat.prev.none'], 'Допущен, экзамена нет: баллы за семестр {semester}');
+});
+
+test('the study year stands beside the semester of past years only', () => {
+  assert.equal(semesterWithYear('Семестр 1', 2025, '2026-12-22'), 'Семестр 1 · 2025–2026');
+  for (const year of [2026, 2027, null, undefined]) assert.equal(semesterWithYear('Семестр 1', year, '2026-12-22'), 'Семестр 1');
+  assert.equal(semesterWithYear('1', 2025, undefined), '1');
+  const past = studentCard(item({ year: 2025, planSemester: 1 }), SPLIT, '2026-12-22').lines;
+  assert.deepEqual(past[1], { key: 'grades.repeat.semester', params: { n: 1, year: '2025–2026' }, tone: 'neutral' });
+  assert.ok(!studentCard(item({ year: 2026 }), SPLIT, '2026-12-22').lines.some((l) => l.key === 'grades.repeat.semester'));
 });

@@ -3,6 +3,7 @@ import { t, tCount } from '../i18n.js';
 import { el, errorKey, badge, emptyState, note, pageHeader, refresh } from '../ui.js';
 import { attendanceTone, cardHref, fullDate, markEditFromCard, percentText, stateLabel } from '../dirInfo.js';
 import { pairFlags } from '../pairs.js';
+import { pastYearLabel } from '../year.js';
 import { flagBadge, weekNav } from './pairParts.js';
 import { weekGrid } from './weekGrid.js';
 import { average, can, section, syllabusCell, tile } from './dirCard.js';
@@ -144,11 +145,11 @@ function studentBody(data) {
       tile(totals.risk, tCount('dir.person.risk', totals.risk), null, totals.risk > 0 ? 'warning' : null),
       tile(totals.repeats, tCount('dir.person.repeats', totals.repeats))),
     section(t('dir.person.subjects'), data.subjects.length === 0 ? empty(t('dir.person.noSubjects')) : subjectsTable(data.subjects)),
-    data.debts.length > 0 ? section(t('dir.person.debts'), el('ul', { class: 'dir-debts' }, data.debts.map(debtLine))) : null,
+    data.debts.length > 0 ? section(t('dir.person.debts'), el('ul', { class: 'dir-debts' }, data.debts.map((debt) => debtLine(debt, data.today)))) : null,
     el('div', { class: 'dir-columns' },
       section(t('dir.person.works'), data.works.length === 0 ? empty(t('dir.person.none')) : worksTable(data.works)),
       section(t('dir.person.repeatsTitle'), data.repeats.length === 0 ? empty(t('dir.person.none'))
-        : el('ul', { class: 'dir-repeats' }, data.repeats.map(repeatItem)))),
+        : el('ul', { class: 'dir-repeats' }, data.repeats.map((card) => repeatItem(card, data.today))))),
   ];
 }
 
@@ -182,21 +183,22 @@ function worksTable(works) {
       el('td', { class: row.missing > 0 ? 'num dir-pct--danger' : 'num' }, String(row.missing))))));
 }
 
-function debtLine(debt) {
+function debtLine(debt, today) {
+  const year = pastYearLabel(debt.year, today);
   return el('li', { class: 'dir-debt' },
-    el('span', {}, t('dir.person.debt', { subject: debt.name, semester: debt.planSemester, state: t('dir.state.' + debt.state, { total: debt.total }) })),
+    el('span', {}, t('dir.person.debt', { subject: debt.name, semester: debt.planSemester, year: year && ' · ' + year, state: t('dir.state.' + debt.state, { total: debt.total }) })),
     badge(t(debt.repeat === null ? 'dir.person.repeatNone' : 'dir.person.repeatSet'), debt.repeat === null ? 'danger' : 'info'));
 }
 
 const REPEAT_TONES = { open: 'info', passed: 'success', failed: 'danger', cancelled: 'neutral' };
 
-function repeatItem(card) {
+function repeatItem(card, today) {
   const status = card.overdue ? 'overdue' : card.status;
   return el('li', { class: 'dir-repeat' },
     el('div', { class: 'dir-repeat__head' },
       el('strong', {}, card.subjectName),
-      el('span', { class: 'muted' }, [t('dir.person.repeatSemester', { n: card.planSemester }),
-        t('grades.repeat.order', { no: card.orderNo, date: fullDate(card.orderDate) })].join(' · ')),
+      el('span', { class: 'muted' }, [t('dir.person.repeatSemester', { n: card.planSemester }), pastYearLabel(card.year, today),
+        t('grades.repeat.order', { no: card.orderNo, date: fullDate(card.orderDate) })].filter(Boolean).join(' · ')),
       badge(t('repeat.kind.' + card.kind), 'primary')),
     el('div', { class: 'dir-repeat__line' },
       badge(t('repeat.state.' + status), card.overdue ? 'danger' : REPEAT_TONES[card.status] ?? 'neutral', true),

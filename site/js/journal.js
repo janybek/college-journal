@@ -438,7 +438,16 @@ export function semesterCell(result, split) {
 }
 
 // The first line of a subject on «Оценки»: the semester points.
+const notInFinal = (subject) => subject?.final?.status === 'not_in_final';
+
+// A subject of a closed final sheet carries the maxima and thresholds of the closing day (`rules`); else the general ones.
+export function subjectRules(subject, scheme, split) {
+  const rules = subject.rules;
+  return rules ? { scheme: { ...scheme, ...rules }, split: { ...split, ...rules } } : { scheme, split };
+}
+
 export function semesterLine(subject, split) {
+  if (notInFinal(subject)) return null;
   if (subject.semester === null || subject.semester === undefined) return null;
   const params = { value: subject.semester, max: split.semester };
   if (!subject.complete) return { key: 'grades.semesterSoFar', params, tone: 'neutral' };
@@ -447,7 +456,7 @@ export function semesterLine(subject, split) {
 
 // The second line: admitted or not (only when all units are given).
 export function admissionLine(subject, split) {
-  if (!subject.complete) return null;
+  if (!subject.complete || notInFinal(subject)) return null;
   if (subject.admitted) return { key: 'grades.admitted', params: {}, tone: 'success' };
   return { key: 'grades.notAdmitted', params: { value: subject.semester, max: split.semester, need: split.admission }, tone: 'danger' };
 }
@@ -461,6 +470,7 @@ export function examLines(subject, split) {
   const final = subject ? subject.final : null;
   if (!final) return [];
   const lines = [];
+  if (notInFinal(subject)) return [{ key: 'grades.final.notInFinal', params: {}, tone: 'neutral' }];
   if (final.status === 'not_admitted') return [{ key: 'grades.final.notAdmitted', params: {}, tone: 'danger' }];
   if (final.status === 'done') {
     lines.push({ key: 'grades.exam', params: { value: final.exam, max: split.exam }, tone: 'neutral' });

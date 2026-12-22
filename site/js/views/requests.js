@@ -101,7 +101,7 @@ function cardLines(request) {
     el('p', { class: 'rq-card__reason' }, el('span', { class: 'rq-card__label' }, t('request.reason') + ': '), request.reason),
     decisions.length > 0 ? el('ul', { class: 'rq-card__decisions' }, decisions.map((text) => el('li', {}, text))) : null,
     request.status === 'rejected' && request.closeNote ? el('p', { class: 'rq-card__note' }, t('request.mine.note', { note: request.closeNote })) : null,
-    request.status === 'stale' ? el('p', { class: 'rq-card__note rq-card__note--stale' }, t('request.mine.staleHint')) : null,
+    request.status === 'stale' && request.closedAt ? el('p', { class: 'rq-card__note rq-card__note--stale' }, t('request.mine.staleHint')) : null,
   ];
 }
 

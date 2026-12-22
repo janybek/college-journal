@@ -1,6 +1,7 @@
 // The screens of the repeat course (#/repeats, #/repeat/<id>): states, filters, lines of text. Pure, no DOM, for tests.
 // The numbers are the server's (repeat.*): the screen has no formula of its own; the maxima come from the answer's `split`.
 import { wordTone } from './ledger.js';
+import { pastYearLabel, semesterWithYear } from './year.js';
 
 export const REPEAT_STATES = ['all', 'open', 'overdue', 'passed', 'failed', 'cancelled'];
 
@@ -38,6 +39,7 @@ export function prevLine(prev, split) {
     case 'done': return { key: 'repeat.prev.done', params: { total: num(prev.total), max: split.semester + split.exam, semester, exam: num(prev.exam) } };
     case 'not_admitted': return { key: 'repeat.prev.notAdmitted', params: { semester } };
     case 'absent': return { key: 'repeat.prev.absent', params: { semester } };
+    case 'none': return { key: 'repeat.prev.none', params: { semester } };
     default: return { key: 'repeat.prev.incomplete', params: { semester } };
   }
 }
@@ -154,7 +156,8 @@ export function repeatSheet(view, labels) {
     [t('repeat.fact.group'), view.student.groupName],
     [t('repeat.print.course'), view.student.course === null || view.student.course === undefined ? '' : String(view.student.course)],
     [t('repeat.fact.subject'), view.subject.name],
-    [t('repeat.fact.semester'), view.subject.planSemester === null || view.subject.planSemester === undefined ? '' : String(view.subject.planSemester)],
+    [t('repeat.fact.semester'), view.subject.planSemester === null || view.subject.planSemester === undefined ? ''
+      : semesterWithYear(String(view.subject.planSemester), view.subject.year, view.today)],
     [t('repeat.fact.kind'), t('repeat.kind.' + view.kind)],
     [t('repeat.fact.order'), order ? t(order.key, order.params) : ''],
     [t('repeat.fact.deadline'), dayOf(view.deadline)],
@@ -185,8 +188,10 @@ const fullMax = (split) => split.semester + split.exam;
 
 // One own card of a student (an item of `repeats` of student.grades / repeat.mine) as lines of text, in the order of the screen.
 // The maxima come from `split`; the attempts are drawn by the screen with attemptLines (ledger.js).
-export function studentCard(item, split) {
+export function studentCard(item, split, today) {
   const lines = [{ key: 'grades.repeat.kind.' + item.kind, params: {}, tone: 'primary' }];
+  const year = pastYearLabel(item.year, today);
+  if (year) lines.push({ key: 'grades.repeat.semester', params: { n: item.planSemester, year }, tone: 'neutral' });
   const order = item.orderNo ? { key: 'grades.repeat.order', params: { no: item.orderNo, date: dayOf(item.orderDate) }, tone: 'neutral' } : null;
   if (order) lines.push(order);
   if (item.deadline) {

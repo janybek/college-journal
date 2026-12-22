@@ -5,6 +5,7 @@ import { icon } from '../icons.js';
 import { printSheet } from '../print.js';
 import { repeatSheet, stateBadge, totalLine, prevLine, orderLine, dayOf, worksState, admissionLine, attemptForm, fixTarget, closeNote, canClose } from '../repeat.js';
 import { attemptLines, nextLabel, wordTone } from '../ledger.js';
+import { semesterWithYear } from '../year.js';
 import { dialogShell, fieldBox, resetBusy, showProblems, termsFields } from './repeatEnrol.js';
 
 // The card of a repeat (#/repeat/<id>, repeat.get): the head, the previous result, and for the deanery «Изменить» (the order,
@@ -102,7 +103,7 @@ function body(card) {
         fact('repeat-fact-student', 'repeat.fact.student', card.student.fullName || '—'),
         fact('repeat-fact-group', 'repeat.fact.group', card.student.groupName || '—'),
         fact('repeat-fact-subject', 'repeat.fact.subject', card.subject.name || '—'),
-        fact('repeat-fact-semester', 'repeat.fact.semester', String(card.subject.planSemester ?? '—')),
+        fact('repeat-fact-semester', 'repeat.fact.semester', semesterWithYear(String(card.subject.planSemester ?? '—'), card.subject.year, card.today)),
         fact('repeat-fact-kind', 'repeat.fact.kind', t('repeat.kind.' + card.kind)),
         fact('repeat-fact-order', 'repeat.fact.order', order ? t(order.key, order.params) : '—'),
         fact('repeat-fact-deadline', 'repeat.fact.deadline', dayOf(card.deadline) || '—'),

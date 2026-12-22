@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { listRows, listBadges, journalColumns, cellView, pairHead, draftMarks, changedMarks, activityAllowed, coatAllowed, canMark, pairHint, lateOptions, logLine, pairScore, parsePoints, resultItems, needsReason, savedResult, pairActions, unitLine, selfCell, absenceList, pointsText, weekRange, addDays, isoWeekday, pairsOfDay, pairsOfWeek, pairsOfUnit, nearestPairDate, stepPairDate, unitOptions, currentUnit, viewColumns, semesterCell, semesterLine, admissionLine, requestNote, examLines, stateExamLine } from '../site/js/journal.js';
+import { listRows, listBadges, journalColumns, cellView, pairHead, draftMarks, changedMarks, activityAllowed, coatAllowed, canMark, pairHint, lateOptions, logLine, pairScore, parsePoints, resultItems, needsReason, savedResult, pairActions, unitLine, selfCell, absenceList, pointsText, weekRange, addDays, isoWeekday, pairsOfDay, pairsOfWeek, pairsOfUnit, nearestPairDate, stepPairDate, unitOptions, currentUnit, viewColumns, semesterCell, semesterLine, admissionLine, requestNote, examLines, stateExamLine, subjectRules } from '../site/js/journal.js';
 import ruDict from '../site/js/i18n/ru.js';
 import kyDict from '../site/js/i18n/ky.js';
 import enDict from '../site/js/i18n/en.js';
@@ -468,4 +468,23 @@ test('logLine: the lines of a repeat course, one expectation for each field; an 
   for (const dict of [ruDict, kyDict, enDict]) {
     for (const key of ['enrol', 'orderNo', 'orderDate', 'deadline', 'teacher', 'works', 'worksNote', 'try', 'status']) assert.ok(dict['journal.log.repeat.' + key], key);
   }
+});
+
+test('a newcomer to a closed sheet: one line, no semester, admission or numbers', () => {
+  const split = { semester: 60, exam: 40, admission: 30 };
+  const subject = { semester: 20, complete: true, admitted: false, final: { status: 'not_in_final', exam: null, total: null, canRetake: false } };
+  assert.deepEqual(examLines(subject, split), [{ key: 'grades.final.notInFinal', params: {}, tone: 'neutral' }]);
+  assert.equal(semesterLine(subject, split), null);
+  assert.equal(admissionLine(subject, split), null);
+  assert.equal(ruDict['grades.final.notInFinal'], 'В ведомости нет');
+});
+
+test('subjectRules: the maxima and thresholds of the closing day win over the general ones', () => {
+  const scheme = { current: 10, self: 20, control: 70, minimum: 61 };
+  const split = { semester: 60, exam: 40, admission: 30 };
+  assert.deepEqual(subjectRules({}, scheme, split), { scheme, split });
+  const own = subjectRules({ rules: { current: 30, self: 20, control: 50, minimum: 55, semester: 50, exam: 50, admission: 25 } }, scheme, split);
+  assert.equal(own.scheme.current, 30);
+  assert.equal(own.scheme.minimum, 55);
+  assert.deepEqual([own.split.semester, own.split.exam, own.split.admission], [50, 50, 25]);
 });

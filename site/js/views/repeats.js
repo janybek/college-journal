@@ -7,6 +7,7 @@ import { activeRole, stripGroup } from '../shell.js';
 import { groupInfo, groupInfoFailed, loadGroupInfoThen, retryGroupInfo } from '../groupHead.js';
 import { REPEAT_STATES, stateBadge, filterOptions, filterRepeats, orderLine, dayOf } from '../repeat.js';
 import { wordTone } from '../ledger.js';
+import { semesterWithYear } from '../year.js';
 import { openEnrol } from './repeatEnrol.js';
 
 // «Повторный курс» (#/repeats, repeat.list): the students who repeat a subject. The deanery and the admin enrol (a window of
@@ -148,7 +149,7 @@ function row(r) {
     el('td', {}, el('span', { class: 'person' }, avatar(r.studentName), el('span', { class: 'person__text' },
       el('a', { class: 'lg-table__link person__name', id: 'repeat-open-' + r.id, href: '#/repeat/' + encodeURIComponent(r.id) }, r.studentName || '—'),
       el('span', { class: 'person__sub' }, r.groupName || '—')))),
-    el('td', {}, el('span', { class: 'rp-subject-cell' }, r.subjectName || '—'), el('span', { class: 'person__sub rp-block' }, t('repeat.semesterOf', { n: r.planSemester }))),
+    el('td', {}, el('span', { class: 'rp-subject-cell' }, r.subjectName || '—'), el('span', { class: 'person__sub rp-block' }, semesterWithYear(t('repeat.semesterOf', { n: r.planSemester }), r.year, state.data.today))),
     el('td', {}, t('repeat.kind.' + r.kind)),
     el('td', { class: 'rp-order' }, order ? t(order.key, order.params) : '—'),
     el('td', { class: 'rp-nowrap' }, dayOf(r.deadline) || '—'),

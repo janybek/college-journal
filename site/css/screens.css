@@ -8874,3 +8874,5 @@ a.gr-card:hover { border-color: var(--primary-line); }
 }
 .page-head--bare { margin-top: calc(var(--space-4) * -1); }
 .page-head--bare:not(:has(.page-head__actions)) { display: none; }
+/* .rp-block is also the class of the blocks of the card: its padding is not for the line in the list */
+.rp-table .rp-block { display: block; padding: 0; white-space: nowrap; }
