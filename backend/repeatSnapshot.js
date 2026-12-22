@@ -1,44 +1,39 @@
-// The previous result of a subject half: the halves with a closed final sheet and the result of every student in them.
-// Pure functions over the ledger tables (read once by the caller); nothing is read from the store and nothing is written.
-// The current half is the sheet of the ledger itself; a past half (after the semester was switched) is counted from the same
-// rows by the same rules, so the numbers of one student do not change when the semester is switched.
+// The previous result of a subject half: the halves with saved results of a closed final sheet and the row of every student in them.
+// Pure functions over the tables read by the caller; nothing is counted here, so no number moves after the closing.
 import { readSettings } from '../core/settings.js';
-import { readScheme, readSplit } from '../core/scoring.js';
-import { syllabusFor } from '../core/syllabus.js';
-import { FINAL_UNIT, closedUnitsOf } from '../core/ledger.js';
-import { subjectResult } from '../core/exam.js';
-import { ledgerView } from './ledgerData.js';
-import { pastStudents } from './finalData.js';
+import { FINAL_UNIT } from '../core/ledger.js';
+import { readFinal, isCurrentHalf } from '../core/finals.js';
+import { yearOf } from '../core/year.js';
+import { compareNames } from '../core/names.js';
+import { savedFinal } from './savedFinals.js';
 
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
-// The half of the plan of the syllabus in force of the subject, or null.
-function currentHalf(rows, subject) {
-  const syllabus = syllabusFor(subject, rows.syllabi, readSettings(rows.settings).semester, rows.syllabusLines);
-  return syllabus && Number.isInteger(syllabus.planSemester) ? syllabus.planSemester : null;
-}
+const nowOf = (rows) => {
+  const settings = readSettings(rows.settings);
+  return { year: yearOf(settings.semesterStart), semester: settings.semester };
+};
 
-// -> [{ planSemester, current }] ascending: the halves of the subject whose final sheet is closed now (not reopened)
+// -> [{ planSemester, year, current }] ascending: the halves of the subject with saved rows in force
 export function halvesOf(rows, subject) {
-  const halves = new Set();
-  for (const c of rows.closures) if (c.subjectId === subject.id && c.unit === FINAL_UNIT && c.reopenedAt === '' && Number.isInteger(c.planSemester)) halves.add(c.planSemester);
-  const now = currentHalf(rows, subject);
-  return [...halves].sort((a, b) => a - b)
-    .filter((planSemester) => closedUnitsOf(rows.closures, subject.id, planSemester).final)
-    .map((planSemester) => ({ planSemester, current: planSemester === now }));
+  const numbers = new Set(rows.closures.filter((c) => c.subjectId === subject.id && c.unit === FINAL_UNIT && Number.isInteger(c.planSemester)).map((c) => c.planSemester));
+  return [...numbers].sort((a, b) => a - b).flatMap((planSemester) => {
+    const saved = savedFinal(rows, subject.id, planSemester);
+    if (!saved) return [];
+    const row = saved.byStudent.values().next().value;
+    return [{ planSemester, year: row.year, current: isCurrentHalf(row, nowOf(rows)) }];
+  });
 }
 
-// One row of the result; `next` is counted from the attempts alone (no `left`, no card of the repeat).
-function rowOf({ id, fullName, semester, complete, admitted, attempts }, scheme) {
-  const res = subjectResult({ semester, admitted: admitted === true && Number.isInteger(semester), attempts, scheme });
-  return { id, fullName, semester, complete, admitted, attempts, status: res.status, tries: res.tries, exam: res.exam, total: res.total, word: res.word, next: res.next };
-}
-
-// rows: the tables LEDGER_TABLES (read once by the caller); user: the deanery or the administrator who records.
 // -> { current, students: [{ id, fullName, semester, complete, admitted, attempts, status, tries, exam, total, word, next }] }
-export function halfResults(rows, platform, subject, planSemester, user) {
-  const scheme = readScheme(rows.settings);
-  const current = currentHalf(rows, subject) === planSemester;
-  if (current) return { current, students: ledgerView(rows, platform, subject.id, user).students.map((s) => rowOf(s, scheme)) };
-  return { current, students: pastStudents(rows, platform, subject, planSemester, scheme, readSplit(rows.settings)).map((s) => rowOf(s, scheme)) };
+// `next` is counted from the attempts alone (no `left`, no card of the repeat).
+export function halfResults(rows, subject, planSemester) {
+  const saved = savedFinal(rows, subject.id, planSemester);
+  if (!saved) return { current: false, students: [] };
+  const names = new Map(rows.students.map((s) => [s.id, s.fullName]));
+  const students = [...saved.byStudent].map(([id, row]) => {
+    const { semester, complete, admitted, attempts, status, tries, exam, total, word, next } = readFinal(row, saved.rules);
+    return { id, fullName: names.get(id) || '', semester, complete, admitted, attempts, status, tries, exam, total, word, next };
+  }).sort((a, b) => compareNames(a.fullName, b.fullName) || cmp(a.id, b.id));
+  return { current: isCurrentHalf(saved.byStudent.values().next().value, nowOf(rows)), students };
 }

@@ -1,5 +1,5 @@
 // The students of the directories: the list with attendance and average, the card with subjects, works, debts and repeats. Read-only.
-// The numbers are the ones of the journal (progressData.js) and of the past halves (repeatSnapshot.js); the new rules are in core/progress.js.
+// The numbers are the ones of the journal (progressData.js) and of the saved results of the past halves (savedFinals.js); the new rules are in core/progress.js.
 import { AppError } from '../core/errors.js';
 import { localDate } from '../core/dates.js';
 import { readSettings } from '../core/settings.js';
@@ -7,7 +7,9 @@ import { compareNames } from '../core/names.js';
 import { currentAttempt, workState } from '../core/work.js';
 import { debtOf, figuresOf, meanOf, workCounts } from '../core/progress.js';
 import { EXAM_SHEETS, PROGRESS_SHEETS, halfOf, readSheets, subjectProgress } from './progressData.js';
-import { halfResults, halvesOf } from './repeatSnapshot.js';
+import { savedFinal } from './savedFinals.js';
+import { isCurrentHalf } from '../core/finals.js';
+import { yearOf } from '../core/year.js';
 import { studentRepeats } from './repeatData.js';
 import { isCurrent } from './workData.js';
 import { everyYear } from './yearView.js';
@@ -64,29 +66,18 @@ function worksOf(rows, student, settings, nowMs) {
   return out.sort(byName).map(({ id, ...rest }) => rest);
 }
 
-// The past halves with a closed final sheet that ended badly, unless a repeat card has passed (core/progress.js debtOf).
-function debtsOf(rows, platform, user, student, settings) {
-  const traced = new Set();
-  const pairSubject = new Map(rows.pairs.map((p) => [p.id, p.subjectId]));
-  for (const r of rows.attendance) if (r.studentId === student.id && pairSubject.has(r.pairId)) traced.add(pairSubject.get(r.pairId));
-  for (const r of rows.unitResults) if (r.studentId === student.id) traced.add(r.subjectId);
-  for (const r of rows.examAttempts) if (r.studentId === student.id) traced.add(r.subjectId);
-  const groupName = new Map(rows.groups.map((g) => [g.id, g.name]));
+// The saved past halves of every year that ended badly, unless a repeat card has passed (core/progress.js debtOf). The words are the saved ones.
+function debtsOf(rows, student, settings) {
+  const now = { year: yearOf(settings.semesterStart), semester: settings.semester };
   const out = [];
-  // halfResults lists every active student of the group (like the ledger), with or without a trace.
-  const own = (subject) => student.active === true && subject.groupId === student.groupId;
-  for (const subject of rows.subjects.filter((s) => traced.has(s.id) || own(s))) {
-    const now = halfOf(rows, subject, settings);
-    for (const half of halvesOf(rows, subject)) {
-      if (half.current || half.planSemester === (now ? now.planSemester : undefined)) continue;
-      const row = halfResults(rows,platform, subject, half.planSemester, user).students.find((x) => x.id === student.id);
-      if (!row) continue;
-      const cards = rows.repeats.filter((c) => c.studentId === student.id && c.subjectId === subject.id && c.planSemester === half.planSemester);
-      const debt = debtOf(row, cards);
-      if (debt) out.push({ subjectId: subject.id, name: subject.name, groupName: groupName.get(subject.groupId) || '', planSemester: half.planSemester, ...debt });
-    }
+  for (const row of rows.finalResults) {
+    if (row.studentId !== student.id || !Number.isInteger(row.planSemester) || isCurrentHalf(row, now)) continue;
+    if (savedFinal(rows, row.subjectId, row.planSemester)?.closure.id !== row.closureId) continue;
+    const cards = rows.repeats.filter((c) => c.studentId === student.id && c.subjectId === row.subjectId && c.planSemester === row.planSemester);
+    const debt = debtOf(row, cards);
+    if (debt) out.push({ subjectId: row.subjectId, name: row.disciplineName, groupName: row.groupName, planSemester: row.planSemester, year: row.year, ...debt });
   }
-  return out.sort((a, b) => compareNames(a.name, b.name) || a.planSemester - b.planSemester || cmp(a.subjectId, b.subjectId));
+  return out.sort((a, b) => a.year - b.year || a.planSemester - b.planSemester || compareNames(a.name, b.name) || cmp(a.subjectId, b.subjectId));
 }
 
 export function studentCard(store, platform, user, id) {
@@ -100,7 +91,7 @@ export function studentCard(store, platform, user, id) {
   const figures = figuresOf(items.map((i) => i.row));
   // a repeat course may be for a subject of a past year: its name is taken from all years
   const repeats = studentRepeats({ ...rows, allSubjects: everyYear(store, 'subjects') }, platform, student.id);
-  const debts = debtsOf(rows, platform, user, student, settings);
+  const debts = debtsOf(rows, student, settings);
   return {
     table: 'students', today: localDate(platform.now()), semester: settings.semester,
     student: { id: student.id, fullName: student.fullName, cardNo: student.cardNo, groupId: student.groupId, groupName: group ? group.name : '', active: student.active === true },

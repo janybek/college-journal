@@ -1,5 +1,5 @@
 // The upgrade of the base at the start of a server: the year of the subjects made before, the saved results of the final sheets closed
-// before and what an earlier version wrote after a saving (a rollback). A second run writes nothing. No Node or Apps Script objects here.
+// before, what an earlier version wrote after a saving (a rollback) and the results of the repeat cards closed by it. A second run writes nothing. No Node or Apps Script objects here.
 import { AppError } from '../core/errors.js';
 import { localDateTime } from '../core/dates.js';
 import { readSettings } from '../core/settings.js';
@@ -7,9 +7,11 @@ import { readScheme, readSplit } from '../core/scoring.js';
 import { semesterHalf } from '../core/syllabus.js';
 import { FINAL_UNIT, activeClosure } from '../core/ledger.js';
 import { finalFields } from '../core/finals.js';
+import { isMain, repeatResult } from '../core/repeat.js';
 import { halfOrder, yearOf } from '../core/year.js';
 import { LEDGER_TABLES, examRowsOf } from './ledgerData.js';
 import { pairKeyOf } from './journalData.js';
+import { attemptsOfCard } from './repeatData.js';
 import { countHalf, refreshFinal } from './finalData.js';
 import { finalWords, saveFinal, savedFinal } from './savedFinals.js';
 
@@ -101,6 +103,16 @@ function upgrade(store, platform) {
       if (!(error instanceof AppError)) throw error;
       done.skipped += 1;
     }
+  }
+
+  // Closed repeat cards without a saved result, or closed again since it was saved: counted once by the rules of today.
+  const cards = rows.repeats.filter((c) => isMain(c) && (c.finalAt || '') !== (c.closedAt || ''));
+  if (cards.length > 0) {
+    store.updateMany('repeats', cards.map((card) => {
+      const r = repeatResult({ card, attempts: attemptsOfCard(rows, card), ...rules });
+      return { id: card.id, patch: { finalSemester: r.semester, finalStatus: r.status, finalExam: r.exam, finalTotal: r.total, finalWord: r.word || '', finalAt: card.closedAt } };
+    }));
+    done.repeats = cards.length;
   }
   return done;
 }

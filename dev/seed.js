@@ -17,10 +17,9 @@ import { submitWork } from '../backend/workStudent.js';
 import { uploadFile } from '../backend/workFiles.js';
 import { gradeWork } from '../backend/workGrade.js';
 import { currentAttempt } from '../core/work.js';
-import { closeUnit, readLedgerRows } from '../backend/ledgerData.js';
+import { closeUnit, ledgerView, readLedgerRows } from '../backend/ledgerData.js';
 import { enrol } from '../backend/repeatData.js';
 import { closeRepeat, saveAttempt, saveWorks } from '../backend/repeatScores.js';
-import { halfResults } from '../backend/repeatSnapshot.js';
 import { createRequest, decideRequest } from '../backend/requestData.js';
 import { saveStateExam, saveStateExamScores } from '../backend/stateExamData.js';
 import { saveAnnouncement } from '../backend/announceData.js';
@@ -776,7 +775,7 @@ export function seedRepeat(store, platform) {
   const { planSemester } = first.subject;
   const { scheme, split } = first;
 
-  const rows = halfResults(readLedgerRows(store, platform), platform, subject, planSemester, dean).students
+  const rows = ledgerView(readLedgerRows(store, platform), platform, subject.id, dean).students
     .sort((a, b) => cardOf.get(a.id).localeCompare(cardOf.get(b.id)));
   const pick = (list, what) => {
     if (list.length === 0) throw new Error(`seed: no student of 02-1 for the repeat courses: ${what}`);

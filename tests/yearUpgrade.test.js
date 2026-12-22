@@ -185,3 +185,18 @@ test('what cannot reach a saved row is counted, not written: a student the journ
   s.request({ status: 'applied', closedAt: '2026-12-18 09:00:00', studentId: s.a1, kind: 'control', unit: 9 });
   assert.equal(applyYearUpgrade(s.store, s.platform).skipped, 2);
 });
+
+test('a repeat card closed by an earlier version gets its saved result once', () => {
+  const s = closedHere();
+  const closed = { status: 'failed', works: 45, closedBy: s.ids.dean, closedAt: '2026-12-25 10:00:00' };
+  const id = s.repeatCard(closed);
+  s.repeatTry(id, { score: 10 });
+  const open = s.repeatCard({ studentId: s.ids.a3 });
+  assert.deepEqual(applyYearUpgrade(s.store, s.platform), { ...NOTHING, repeats: 1 });
+  const card = s.store.get('repeats', id);
+  assert.deepEqual([card.finalSemester, card.finalStatus, card.finalExam, card.finalTotal, card.finalWord, card.finalAt], [45, 'done', 10, 55, 'fail', closed.closedAt]);
+  assert.equal(s.store.get('repeats', open).finalAt || '', '');
+  s.store.insert('settings', { key: 'scoreFair', value: 50 });
+  assert.deepEqual(applyYearUpgrade(s.store, s.platform), NOTHING);
+  assert.equal(s.store.get('repeats', id).finalWord, 'fail');
+});

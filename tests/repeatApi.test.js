@@ -243,7 +243,7 @@ test('the card is kept when the student moved to another group and left; the gro
 test('repeat.candidates: subjects with a closed final sheet; students who may repeat', () => {
   const { s, enrol } = ready();
   const all = s.call('repeat.candidates', {}, s.t.dean);
-  assert.deepEqual(all.data.subjects.map((x) => [x.subjectId, x.halves, x.groupName, x.teacherName]), [[s.sb1, [1], '01-1', 'Иванова Нургуль']]);
+  assert.deepEqual(all.data.subjects.map((x) => [x.subjectId, x.halves, x.groupName, x.teacherName, x.year]), [[s.sb1, [1], '01-1', 'Иванова Нургуль', 2026]]);
   for (const token of [s.t.teacher1, s.t.prorector, s.t.a1]) assert.equal(s.call('repeat.candidates', {}, token).error.code, 'forbidden');
   assert.equal(s.call('repeat.candidates', { subjectId: s.sb1 }, s.t.teacher1).error.code, 'forbidden');
   for (const subjectId of [['x'], 12, {}, '__proto__', ' ' + s.sb1]) assert.equal(s.call('repeat.candidates', { subjectId }, s.t.dean).error.code, 'not_found');
@@ -262,16 +262,18 @@ test('repeat.candidates: subjects with a closed final sheet; students who may re
 
 test('repeat.enrol and repeat.candidates read every table once', () => {
   const { s, enrol } = ready();
-  const tables = ['repeats', 'repeatAttempts', 'subjects', 'groups', 'staff', 'students', 'settings', 'syllabi', 'syllabusLines', 'closures', 'pairs', 'attendance', 'unitResults', 'subjectExams', 'examAttempts'];
+  const card = ['repeats', 'repeatAttempts', 'subjects', 'groups', 'staff', 'students', 'settings', 'finalResults'];
+  // the previous result is the saved rows: the journal is not read
+  const tables = [...card, 'closures', 'syllabi', 'syllabusLines', 'pairs', 'attendance', 'unitResults', 'subjectExams', 'examAttempts'];
   const once = (call, need) => {
     s.spy.reset();
     assert.equal(call().ok, true);
     for (const t of tables) assert.ok((s.spy.lists[t] || 0) <= 1, t);
     for (const t of need) assert.equal(s.spy.lists[t], 1, t);
   };
-  once(() => s.call('repeat.candidates', { subjectId: s.sb1 }, s.t.dean), tables);
-  once(() => s.call('repeat.candidates', {}, s.t.dean), ['subjects', 'groups', 'staff', 'closures', 'syllabi', 'syllabusLines', 'settings']);
-  once(() => enrol({ studentId: s.ids.a3 }), tables);
-  once(() => s.call('repeat.list', {}, s.t.dean), ['repeats', 'repeatAttempts', 'subjects', 'groups', 'staff', 'students', 'settings']);
+  once(() => s.call('repeat.candidates', { subjectId: s.sb1 }, s.t.dean), [...card, 'closures']);
+  once(() => s.call('repeat.candidates', {}, s.t.dean), ['subjects', 'groups', 'staff', 'closures', 'finalResults', 'settings']);
+  once(() => enrol({ studentId: s.ids.a3 }), [...card, 'closures']);
+  once(() => s.call('repeat.list', {}, s.t.dean), card);
   once(() => s.call('repeat.get', { repeatId: s.store.list('repeats')[0].id }, s.t.dean), ['repeats', 'repeatAttempts', 'settings']);
 });

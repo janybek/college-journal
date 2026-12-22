@@ -75,7 +75,7 @@ test('debts of a past half', () => {
   s.switchSemester();
   const a2 = person(s, s.a2);
   assert.deepEqual(a2.subjects, []);
-  assert.deepEqual(a2.debts, [{ subjectId: s.sb1, name: 'Информатика', groupName: '01-1', planSemester: 1, state: 'fail', total: 58, repeat: null }]);
+  assert.deepEqual(a2.debts, [{ subjectId: s.sb1, name: 'Информатика', groupName: '01-1', planSemester: 1, year: 2026, state: 'fail', total: 58, repeat: null }]);
   assert.equal(a2.totals.debts, 1);
   const a3 = person(s, s.a3);
   assert.deepEqual([a3.debts[0].state, a3.debts[0].total], ['notAdmitted', null]);
@@ -179,9 +179,19 @@ test('dir.list keeps its answer', () => {
   assert.deepEqual(s.call('dir.list', { table: 'students' }, s.t.dean).data.rows, want);
 });
 
+// failed(), closed by the teacher: every student of the sheet gets a saved row
+function failedHere(s) {
+  s.allUnits();
+  s.examHead();
+  s.examRow(s.a1, { score: 35 });
+  s.examRow(s.a2, { score: 20 });
+  s.at('2026-12-16');
+  assert.equal(s.call('ledger.closeFinal', { subjectId: s.sb1 }, s.t.teacher1).ok, true);
+}
+
 test('a student without marks keeps his debt of a closed past half, as the ledger shows it', () => {
   const s = setup();
-  s.failed();
+  failedHere(s);
   for (const name of ['attendance', 'unitResults', 'examAttempts']) {
     const ids = s.store.list(name).filter((r) => r.studentId === s.a3).map((r) => r.id);
     if (ids.length) s.store.removeMany(name, ids);
@@ -190,16 +200,17 @@ test('a student without marks keeps his debt of a closed past half, as the ledge
   assert.equal(l.status, 'not_admitted');
   s.switchSemester();
   const a3 = person(s, s.a3);
-  assert.deepEqual(a3.debts, [{ subjectId: s.sb1, name: 'Информатика', groupName: '01-1', planSemester: 1, state: 'notAdmitted', total: l.total ?? null, repeat: null }]);
+  assert.deepEqual(a3.debts, [{ subjectId: s.sb1, name: 'Информатика', groupName: '01-1', planSemester: 1, year: 2026, state: 'notAdmitted', total: l.total ?? null, repeat: null }]);
   assert.equal(a3.totals.debts, 1);
+  // the saved row stays when he is switched off
   s.store.update('students', s.a3, { active: false });
-  assert.deepEqual(person(s, s.a3).debts, []);
+  assert.equal(person(s, s.a3).debts.length, 1);
 });
 
 function newcomerAfterSwitch() {
   const s = setup();
   const id = s.store.insert('students', { fullName: 'Пятый Новый', cardNo: 'A5', groupId: s.g1, passwordHash: '', mustChangePassword: false, lang: 'ky', active: true }).id;
-  s.failed();
+  failedHere(s);
   s.switchSemester();
   return { s, id };
 }
