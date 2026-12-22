@@ -110,6 +110,8 @@ function save(data, ctx) {
   const before = readSettings(rowsNow);
   const settings = { ...before, ...value };
   const kind = errors.length > 0 ? null : kindOf(rows, before, settings);
+  // before the field errors: the form sends the current credit week with a past half
+  if (kind === 'past') throw new AppError('past_half');
   const old = readExtra(rowsNow);
   let extraInput = hasExtra ? data.extra : old;
   // The credit week of the half being left goes with it: the form sends it along with the new dates.
@@ -125,7 +127,6 @@ function save(data, ctx) {
   const next = yearOf(settings.semesterStart);
   const datesMoved = ['semesterStart', 'semesterEnd'].some((k) => before[k] !== settings[k]);
   const moved = datesMoved || before.semester !== settings.semester;
-  if (kind === 'past') throw new AppError('past_half');
   if (kind === 'switch' && data.confirm !== true) {
     throw new AppError('needs_confirm', { fields: [{ field: 'half', code: 'switch', year: next, semester: settings.semester, ...switchInfo(rows, before, year) }] });
   }

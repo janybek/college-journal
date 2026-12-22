@@ -262,3 +262,36 @@ test('a new syllabus approved in the new year leaves every pair of the past year
   assert.equal(s.call('syllabus.approve', { syllabusId }, s.t.dean).data.approved, true);
   assert.deepEqual(firstYear(s), before);
 });
+
+test('the way back is closed when a changed syllabus would hide unit results, exam rows or closings without a semester of the plan', () => {
+  const cases = {
+    scores: (s) => { s.unitNumbers(); },
+    attempts: (s) => { s.examRow(s.a1); },
+    head: (s) => { s.examHead(); },
+    'closing without a semester of the plan': (s) => { s.closeUnit(1, { planSemester: null }); },
+  };
+  for (const [name, fill] of Object.entries(cases)) {
+    const s = setup();
+    fill(s);
+    s.at('2026-12-17');
+    assert.equal(save(s, SPRING, { confirm: true }).ok, true, name);
+    if (name !== 'closing without a semester of the plan') {
+      assert.notEqual(get(s).back, null, name);
+      s.store.update('syllabi', s.syllabusId, { planSemester: 3 });
+    }
+    assert.equal(get(s).back, null, name);
+    const before = s.snapshot();
+    assert.equal(restore(s).error.code, 'past_half', name);
+    assert.deepEqual(s.snapshot(), before, name);
+  }
+});
+
+test('a past half typed by hand with the current credit week answers past_half', () => {
+  const s = setup();
+  s.failed();
+  s.switchSemester();
+  assert.equal(save(s, SPRING, { extra: { examStart: '2027-05-24', examEnd: '2027-05-30', collegeName: '' } }).ok, true);
+  const before = s.snapshot();
+  assert.equal(save(s, AUTUMN, { extra: get(s).extra, confirm: true }).error.code, 'past_half');
+  assert.deepEqual(s.snapshot(), before);
+});

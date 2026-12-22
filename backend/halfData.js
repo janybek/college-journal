@@ -64,12 +64,17 @@ export function backOf(rows, settings) {
   if (!prev) return null;
   const current = new Set(ofYear(rows.subjects, yearOf(settings.semesterStart)).map((s) => s.id));
   if (hasData(rows, current, settings, prev)) return null;
-  // The closings are looked up by the semester of the plan: a syllabus that changed it since would lose them from sight.
+  // Closings, unit results and exam rows are looked up by the semester of the plan: a syllabus that changed it since would lose them from
+  // sight. A row without one is of the previous half unless it is dated before that half.
   const before = new Map(ofYear(rows.subjects, prev.year).map((s) => [s.id, s]));
-  const lost = rows.closures.some((c) => {
-    if (c.reopenedAt !== '' || !before.has(c.subjectId) || !Number.isInteger(c.planSemester) || semesterHalf(c.planSemester) !== prev.semester) return false;
-    const syllabus = syllabusFor(before.get(c.subjectId), rows.syllabi, prev.semester, rows.syllabusLines);
-    return !!syllabus && syllabus.planSemester !== c.planSemester;
+  const stored = [...rows.closures.filter((c) => c.reopenedAt === ''), ...rows.unitResults, ...rows.subjectExams, ...rows.examAttempts];
+  const lost = stored.some((r) => {
+    const subject = before.get(r.subjectId);
+    if (!subject) return false;
+    const number = Number.isInteger(r.planSemester) ? r.planSemester : null;
+    if (number === null ? String(r.closedAt ?? r.updatedAt).slice(0, 10) < prev.semesterStart : semesterHalf(number) !== prev.semester) return false;
+    const syllabus = syllabusFor(subject, rows.syllabi, prev.semester, rows.syllabusLines);
+    return !!syllabus && (syllabus.planSemester ?? null) !== number;
   });
   return lost ? null : { year: prev.year, semester: prev.semester, start: prev.semesterStart, end: prev.semesterEnd };
 }
