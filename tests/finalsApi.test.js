@@ -392,3 +392,57 @@ test('open requests of a past half are stale: not waiting, not decided, not with
   const again = s.call('request.create', { kind: 'control', subjectId: s.sb1, unit: 1, studentId: s.a2, before: '', after: '31', reason: 'ошибка' }, s.t.teacher1);
   assert.equal(again.ok, true, JSON.stringify(again));
 });
+
+// a2 (a fail on the sheet) as every screen shows him
+const seen = (s) => {
+  const ledger = s.call('ledger.get', { subjectId: s.sb1 }, s.t.teacher1).data.ledger.students.find((x) => x.id === s.a2);
+  const group = s.call('dir.progress', { table: 'groups', id: s.g1 }, s.t.dean).data;
+  const discipline = s.call('dir.progress', { table: 'disciplines', id: s.ds1 }, s.t.dean).data.rows[0];
+  const person = s.call('dir.person', { table: 'students', id: s.a2 }, s.t.dean).data.subjects[0];
+  return {
+    journal: s.call('journal.get', { subjectId: s.sb1 }, s.t.teacher1).data.journal.students.find((x) => x.id === s.a2).left,
+    ledger: [ledger.left, ledger.total, ledger.next !== null],
+    person: [person.state, person.total],
+    group: [group.subjects[0].counts.fail, group.students.some((x) => x.id === s.a2), group.subjects[0].average],
+    discipline: [discipline.counts.fail, discipline.average],
+  };
+};
+const closedWithout = () => {
+  const s = ready();
+  s.at('2026-12-17');       // before switching off: `at` signs everyone in
+  s.store.update('students', s.a2, { active: false });
+  assert.equal(closeByRequest(s).ok, true);
+  return s;
+};
+const retakeA2 = (s) => s.call('ledger.addAttempt', { subjectId: s.sb1, studentId: s.a2, date: '2026-12-17', outcome: 'score', score: 30, commission: '' }, s.t.teacher1);
+
+test('switched off at the closing and still off: left, no retake', () => {
+  const s = closedWithout();
+  const now = seen(s);
+  assert.deepEqual([now.journal, now.ledger, now.group.slice(0, 2), now.discipline[0]], [true, [true, 58, false], [0, false], 0]);
+  assert.deepEqual(retakeA2(s).error.fields, [{ field: 'studentId', code: 'bad_ref' }]);
+});
+
+test('switched off at the closing and on again: not left, a retake as before, every screen agrees', () => {
+  const present = seen(closed());
+  const s = closedWithout();
+  s.store.update('students', s.a2, { active: true });
+  assert.deepEqual(seen(s), present);
+  assert.deepEqual([present.journal, present.ledger, present.person, present.group.slice(0, 2), present.discipline[0]], [false, [false, 58, true], ['fail', 58], [1, true], 1]);
+  assert.equal(s.call('student.grades', {}, s.t.a2).data.subjects[0].final.canRetake, true);
+  const res = retakeA2(s);
+  assert.equal(res.ok, true, JSON.stringify(res));
+  assert.deepEqual([rowOf(s, 'a2').total, rowOf(s, 'a2').word, rowOf(s, 'a2').attempts], [68, 'fair', '1|2026-12-15|20;2|2026-12-17|30']);
+  const after = seen(s);
+  assert.deepEqual([after.ledger, after.person, after.group[0], after.discipline[0]], [[false, 68, false], ['passed', 68], 0, 0]);
+});
+
+// the closed sheet keeps who was on it that day: he stays counted, only the retake follows today
+test('active at the closing and switched off later: the sheet keeps him, no retake', () => {
+  const s = closed();
+  const before = seen(s);
+  s.store.update('students', s.a2, { active: false });
+  const now = seen(s);
+  assert.deepEqual([now.journal, now.ledger, now.person, now.group.slice(0, 2), now.discipline], [true, [false, 58, false], before.person, [1, false], before.discipline]);
+  assert.deepEqual(retakeA2(s).error.fields, [{ field: 'studentId', code: 'bad_ref' }]);
+});

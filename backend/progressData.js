@@ -48,7 +48,7 @@ export function subjectProgress(rows, platform, subject, user) {
         : subjectResult({ semester: result.semester, admitted: result.admitted === true && Number.isInteger(result.semester), attempts: attempts.get(s.id) || [], scheme });
     return {
       id: s.id,
-      left: row ? row.left === true : s.left,
+      left: row ? row.left === true && s.left : s.left,
       units: result.units.map((u) => ({ unit: u.unit, total: u.total, control: u.control, self: u.self })),
       semester: result.semester,
       attendance: { marked: result.attendance.marked, attended: result.attendance.attended, absent: result.attendance.absent, percent: result.attendance.percent },

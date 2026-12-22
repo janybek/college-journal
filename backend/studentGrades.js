@@ -30,7 +30,7 @@ function lastOf(list, stamp) {
 function savedFinalOf(row, final, onRepeat) {
   if (!row) return { status: 'not_in_final', exam: null, total: null, word: null, tries: 0, canRetake: false, attempts: [] };
   return {
-    status: final.status, exam: final.exam, total: final.total, word: final.word, tries: final.tries, canRetake: final.next !== null && row.left !== true && !onRepeat,
+    status: final.status, exam: final.exam, total: final.total, word: final.word, tries: final.tries, canRetake: final.next !== null && !onRepeat,
     attempts: final.admitted ? final.attempts : [],
   };
 }

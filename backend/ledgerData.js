@@ -129,18 +129,18 @@ export function ledgerView(rows, platform, subjectId, user) {
     const card = shownCard(rows.repeats, s.id, subject.id, planSemester);
     const repeat = card ? repeatMark(card, attemptsOfCard({ repeatAttempts: rows.repeatAttempts || [] }, card), readScheme(rows.settings), readSplit(rows.settings)) : null;
     return {
-      id: s.id, fullName: s.fullName, left: row ? row.left === true : s.left,
+      id: s.id, fullName: s.fullName, left: row ? row.left === true && s.left : s.left,
       units: r.units.map((u) => ({
         unit: u.unit, current: u.current, manual: u.manual !== null, self: u.selfWork ? u.selfWork.value : u.self, selfPending: u.selfWork ? u.selfWork.pending : 0,
         control: u.control, total: u.total, word: u.word, currentLow: u.currentLow, controlLow: u.controlLow,
       })),
       preliminary: r.preliminary, semester: r.semester, complete: r.complete, admitted: r.admitted, attempts: live,
-      status: res.status, tries: res.tries, exam: res.exam, total: res.total, word: res.word, next: s.left || row?.left === true || repeat ? null : res.next,
+      status: res.status, tries: res.tries, exam: res.exam, total: res.total, word: res.word, next: s.left || repeat ? null : res.next,
       ...(repeat ? { repeat } : {}),
     };
   });
 
-  // a transfer after the closing does not move the row on the sheet
+  // left: gone on the day of the closing and still gone; a transfer after it does not move the row on the sheet
   if (saved) students.sort((a, b) => a.left - b.left || compareNames(a.fullName, b.fullName) || cmp(a.id, b.id));
 
   const finalClosure = activeClosure(rows.closures, subject.id, planSemester, FINAL_UNIT);
