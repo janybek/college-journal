@@ -1,9 +1,11 @@
 // The questions of «Помощь»: pure data and rules, no DOM and no storage. A new question is one entry here and its
 // lines in the three dictionaries (help.q.<key>, help.q.<key>.<step from 1>).
 // part: the menu part of the role (menuParts); need: the right without which the question is not shown.
-// A step: href (the screen), target ('#id' or '[data-help="name"]'), names ({ placeholder: key of the text on the button }).
+// onScreen: the targets are looked for only on the screen of the first step (other lists have the same buttons).
+// A step: href (the screen), target ('#id' or '[data-help="name"]'), names ({ placeholder: key of the text on the button }),
+// stay (pressing the target does not finish the step: it is pressed again and again, as «Сохранить» of each tab).
 
-export const HELP_SECTIONS = ['start', 'people', 'schedule', 'syllabus', 'journal', 'lesson', 'tasks', 'results'];
+export const HELP_SECTIONS = ['start', 'people', 'schedule', 'lesson', 'syllabus', 'journal', 'tasks', 'results'];
 
 export const HELP = [
   { key: 'settings', section: 'start', part: 'office', need: 'settings.save', steps: [
@@ -12,17 +14,18 @@ export const HELP = [
     { target: '[data-help="first-bell"]', names: { bells: 'settings.bells' } },
     { target: '#settings-save', names: { button: 'common.save' } },
   ] },
-  { key: 'groupAdd', section: 'start', part: 'office', need: 'dir.save:groups', steps: [
+  { key: 'groupAdd', section: 'start', part: 'office', need: 'dir.save:groups', onScreen: true, steps: [
     { href: '#/dir/groups', names: { menu: 'dir.groups' } },
     { target: '#dir-add', names: { button: 'dir.groups.add' } },
     { target: '[data-help="name"]', names: { name: 'field.name', course: 'field.course' } },
     { target: '#dir-save', names: { button: 'common.save' } },
   ] },
-  { key: 'studentAdd', section: 'people', part: 'office', need: 'dir.save:students', steps: [
+  { key: 'studentAdd', section: 'people', part: 'office', need: 'dir.save:students', onScreen: true, steps: [
     { href: '#/dir/students', names: { menu: 'nav.people', tab: 'dir.students' } },
     { target: '#dir-add', names: { button: 'dir.students.add' } },
-    { target: '[data-help="full-name"]' },
+    { target: '[data-help="full-name"]', names: { card: 'field.cardNo' } },
     { target: '#dir-save', names: { button: 'common.save' } },
+    { target: '#slip-copy' },
   ] },
   { key: 'studentsImport', section: 'people', part: 'office', need: 'import.apply:students', steps: [
     { href: '#/import', names: { menu: 'nav.setup', tab: 'import.title' } },
@@ -32,18 +35,18 @@ export const HELP = [
     { target: '#import-apply', names: { section: 'import.step.apply' } },
     { target: '#passwords-download', names: { button: 'import.passwords.download' } },
   ] },
-  { key: 'staffAdd', section: 'people', part: 'office', need: 'dir.save:staff', steps: [
+  { key: 'staffAdd', section: 'people', part: 'office', need: 'dir.save:staff', onScreen: true, steps: [
     { href: '#/dir/staff', names: { menu: 'nav.people', tab: 'dir.staff' } },
     { target: '#dir-add', names: { button: 'dir.staff.add' } },
     { target: '[data-help="full-name"]' },
     { target: '#dir-save', names: { button: 'common.save' } },
     { target: '#slip-copy' },
   ] },
-  { key: 'password', section: 'people', part: 'office', need: 'dir.resetPassword:students', steps: [
+  { key: 'password', section: 'people', part: 'office', need: 'dir.resetPassword:students', onScreen: true, steps: [
     { href: '#/dir/students', names: { menu: 'nav.people', tab: 'dir.students' } },
     { target: '#dir-search' },
     { target: '[data-help="password-reset"]', names: { button: 'dir.resetPassword' } },
-    { target: '#dir-confirm', names: { button: 'dir.resetConfirm' } },
+    { target: '[data-help="password-confirm"]', names: { button: 'dir.resetConfirm' } },
     { target: '#slip-copy' },
   ] },
   { key: 'subjectAdd', section: 'schedule', part: 'office', need: 'subjects.add', steps: [
@@ -85,25 +88,26 @@ export const HELP = [
     { target: '[data-help="group-open"]' },
     { target: '[data-help="group-journal"]', names: { tab: 'group.tab.journal' } },
     { target: '[data-help="journal-open"]' },
-    { target: '[data-help="journal-pair"]' },
+    { target: '[data-help="journal-pair"]', names: { prev: 'journal.view.prev.week' } },
     { target: '#journal-marks-save', names: { activity: 'journal.marks.activity', button: 'common.save' } },
   ] },
   { key: 'officeClose', section: 'journal', part: 'office', need: 'ledger.closeFinal', steps: [
     { href: '#/ledger', names: { menu: 'docs.title', tab: 'ledger.title' } },
     { target: '[data-help="ledger-open"]' },
     { target: '[data-help="ledger-close"]', names: { button: 'ledger.close.confirm' } },
-    { target: '#ledger-close-confirm', names: { button: 'ledger.close.confirm' } },
+    { target: '#ledger-close-confirm', names: { check: 'ledger.close.accept', button: 'ledger.close.confirm' } },
     { target: '#ledger-final-close', names: { button: 'ledger.final.close' } },
     { target: '#ledger-final-confirm', names: { button: 'ledger.final.closeConfirm' } },
   ] },
   { key: 'lessonStart', section: 'lesson', part: 'subjects', need: 'lesson.start', steps: [
     { href: '#/', names: { menu: 'nav.today' } },
     { target: '[data-help="lesson-start"]', names: { button: 'home.lessons.start' } },
+    {},
   ] },
   { key: 'marks', section: 'lesson', part: 'subjects', need: 'journal.savePair', steps: [
     { href: '#/journal', names: { menu: 'home.mySubjects', tab: 'journal.list.title' } },
     { target: '[data-help="journal-open"]' },
-    { target: '[data-help="journal-pair"]' },
+    { target: '[data-help="journal-pair"]', names: { prev: 'journal.view.prev.week' } },
     { target: '#journal-marks-save', names: { activity: 'journal.marks.activity', button: 'common.save' } },
   ] },
   { key: 'taskAdd', section: 'tasks', part: 'subjects', need: 'work.save', steps: [
@@ -125,8 +129,9 @@ export const HELP = [
     { href: '#/my-subjects', names: { menu: 'home.mySubjects' } },
     { target: '[data-help="subject-syllabus"]', names: { button: 'home.syllabus', open: 'docs.open' } },
     { target: '#syllabus-form-open', names: { fill: 'sform.fill', resume: 'sform.continue', change: 'sform.change' } },
-    { target: '#sf-save', names: { button: 'common.save' } },
+    { target: '#sf-save', stay: true, names: { button: 'common.save' } },
     { target: '#sf-submit', names: { button: 'sform.submit' } },
+    { target: '#sf-send', names: { button: 'sform.submit.go', anyway: 'sform.submit.anyway' } },
   ] },
   { key: 'exam', section: 'results', part: 'subjects', need: 'ledger.saveExam', steps: [
     { href: '#/ledger', names: { menu: 'home.mySubjects', tab: 'ledger.title' } },
@@ -139,7 +144,7 @@ export const HELP = [
     { href: '#/ledger', names: { menu: 'home.mySubjects', tab: 'ledger.title' } },
     { target: '[data-help="ledger-open"]' },
     { target: '[data-help="ledger-close"]', names: { button: 'ledger.close.confirm' } },
-    { target: '#ledger-close-confirm', names: { button: 'ledger.close.confirm' } },
+    { target: '#ledger-close-confirm', names: { check: 'ledger.close.accept', button: 'ledger.close.confirm' } },
     { target: '#ledger-final-close', names: { button: 'ledger.final.close' } },
     { target: '#ledger-final-confirm', names: { button: 'ledger.final.closeConfirm' } },
   ] },
@@ -169,7 +174,8 @@ export function readMemo(raw) {
   }
 }
 
-export const hasHelp = (permissions) => HELP.some((q) => permissions.includes(q.need));
+// The part of the questions for the role in the switch; the vice-rector and a student have none.
+export const helpPart = (role) => ({ admin: 'office', dean: 'office', teacher: 'subjects' }[role] ?? null);
 
 export function helpFor(permissions, part) {
   return HELP_SECTIONS.map((section) => ({ section, items: HELP.filter((q) => q.section === section && q.part === part && permissions.includes(q.need)) }))

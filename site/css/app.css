@@ -1423,6 +1423,13 @@ select.field__input { padding-right: var(--space-2); }
   box-shadow: 0 0 0 6px var(--primary-wash), 0 0 24px 6px var(--glow);
 }
 
+/* a scrolled block (the tabs, a table) cuts what sticks out: the outline goes inside */
+.tabs .help-target,
+table .help-target:not(.button) {
+  outline-offset: -3px;
+  box-shadow: inset 0 0 0 6px var(--primary-wash);
+}
+
 .help-tag {
   position: fixed;
   z-index: 55;
@@ -1461,7 +1468,8 @@ select.field__input { padding-right: var(--space-2); }
   z-index: 56;
   display: flex;
   flex-direction: column;
-  width: min(21rem, calc(100vw - 2rem));
+  --help-memo-w: 21rem;
+  width: min(var(--help-memo-w), calc(100vw - 2rem));
   max-height: calc(100vh - 2rem);
   overflow-y: auto;
   border: 1px solid var(--primary-line);
@@ -1530,6 +1538,36 @@ select.field__input { padding-right: var(--space-2); }
 
 .help-memo li.is-done .help-memo__step { text-decoration: line-through; }
 
+/* One line: a narrow screen, or a wide window in the way (helpMemo.js decides). */
+.help-memo--mini .help-memo__head { display: none; }
+.help-memo--mini.is-open .help-memo__head { display: flex; }
+
+.help-memo--mini .help-memo__now {
+  position: static;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: auto;
+  height: auto;
+  min-height: 2.75rem;
+  overflow: visible;
+  clip: auto;
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  white-space: normal;
+  cursor: pointer;
+}
+
+.help-memo--mini .help-memo__count { color: var(--primary-ink); font-weight: 600; }
+
+.help-memo--mini .help-memo__steps { display: none; }
+.help-memo--mini.is-open .help-memo__steps { display: block; }
+.help-memo--mini.is-open .help-memo__text { display: none; }
+
 @media (max-width: 36rem) {
   .help-memo,
   .help-memo--left {
@@ -1543,34 +1581,6 @@ select.field__input { padding-right: var(--space-2); }
 
   /* it would cover the button at the bottom: it goes to the top */
   .help-memo--left { top: var(--space-2); bottom: auto; }
-
-  .help-memo__head { display: none; }
-  .help-memo.is-open .help-memo__head { display: flex; }
-
-  .help-memo__now {
-    position: static;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    width: auto;
-    height: auto;
-    min-height: 2.75rem;
-    overflow: visible;
-    clip: auto;
-    padding: var(--space-2) var(--space-4);
-    border: 0;
-    background: transparent;
-    color: var(--text);
-    font: inherit;
-    text-align: left;
-    white-space: normal;
-  }
-
-  .help-memo__count { color: var(--primary-ink); font-weight: 600; }
-
-  .help-memo__steps { display: none; }
-  .help-memo.is-open .help-memo__steps { display: block; }
-  .help-memo.is-open .help-memo__text { display: none; }
 
   .help-memo__step { min-height: 2.75rem; align-items: center; }
   .help-memo__head .icon-button { width: 2.75rem; height: 2.75rem; }

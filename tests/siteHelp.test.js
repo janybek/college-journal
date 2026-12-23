@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { ACTIONS, listPermissions } from '../core/permissions.js';
 import { resolveRoute } from '../site/js/router.js';
-import { HELP, HELP_SECTIONS, hasHelp, helpFor, findHelp, stepText, atScreen, settle, nextStep, readMemo } from '../site/js/help.js';
+import { HELP, HELP_SECTIONS, helpPart, helpFor, findHelp, stepText, atScreen, settle, nextStep, readMemo } from '../site/js/help.js';
 import ru from '../site/js/i18n/ru.js';
 import ky from '../site/js/i18n/ky.js';
 import en from '../site/js/i18n/en.js';
@@ -85,8 +85,8 @@ test('HELP: a person sees only the questions of their rights and part', () => {
   assert.equal(keys(helpFor(teacher, 'subjects')).length, 8);
   assert.deepEqual(keys(helpFor(teacher, 'office')), ['officeMarks', 'officeClose']);
   assert.equal(HELP.length, 21);
-  assert.equal(hasHelp(listPermissions(['prorector'])), false);
-  assert.equal(hasHelp(listPermissions(['student'])), false);
+  assert.deepEqual(helpFor(listPermissions(['prorector', 'teacher']), helpPart('prorector')), []);
+  assert.deepEqual(helpFor(listPermissions(['student']), helpPart('student')), []);
   assert.equal(findHelp('studentAdd', listPermissions(['teacher'])), null);
   assert.equal(findHelp('нет', dean), null);
 });
@@ -116,4 +116,33 @@ test('findHelp: a question of another part of the menu is not given', () => {
   assert.equal(findHelp('lessonStart', both, null), null);
   assert.equal(findHelp('lessonStart', both, 'subjects').key, 'lessonStart');
   assert.equal(findHelp('lessonStart', both).key, 'lessonStart');
+});
+
+test('helpPart: the part of the questions by the role in the switch', () => {
+  assert.deepEqual(['admin', 'dean', 'teacher', 'prorector', 'student', 'нет', undefined].map(helpPart),
+    ['office', 'office', 'subjects', null, null, null, null]);
+});
+
+test('HELP: stay and onScreen are only true; «Удалить» is no target', () => {
+  for (const x of HELP) {
+    assert.ok(x.onScreen === undefined || x.onScreen === true, x.key);
+    if (x.onScreen) assert.deepEqual(x.steps.flatMap((s, i) => (s.href ? [i] : [])), [0], x.key);
+    for (const s of x.steps) {
+      assert.ok(s.stay === undefined || s.stay === true, x.key);
+      assert.notEqual(s.target, '#dir-confirm', x.key);
+    }
+  }
+  assert.deepEqual(HELP.filter((x) => x.onScreen).map((x) => x.key), ['groupAdd', 'studentAdd', 'staffAdd', 'password']);
+});
+
+test('HELP: the order of the themes and the steps fixed after the review', () => {
+  const of = (key) => HELP.find((x) => x.key === key).steps;
+  assert.ok(HELP_SECTIONS.indexOf('lesson') < HELP_SECTIONS.indexOf('syllabus'));
+  assert.equal(of('studentAdd').length, 5);
+  assert.equal(of('studentAdd').at(-1).target, '#slip-copy');
+  assert.equal(of('lessonStart').length, 3);
+  assert.equal(of('syllabusFill').length, 6);
+  assert.deepEqual(of('syllabusFill').filter((s) => s.stay).map((s) => s.target), ['#sf-save']);
+  assert.equal(of('syllabusFill').at(-1).target, '#sf-send');
+  assert.equal(of('password')[3].target, '[data-help="password-confirm"]');
 });

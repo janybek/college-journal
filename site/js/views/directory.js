@@ -543,6 +543,7 @@ function confirmDialog(d) {
   const confirmButton = el('button', {
     type: 'button', id: 'dir-confirm', class: 'button ' + (remove ? 'button--danger' : 'button--primary'),
     onclick: () => (remove ? removeRow(d) : resetPassword(d)),
+    ...(remove ? {} : { 'data-help': 'password-confirm' }),
   }, t(remove ? 'common.remove' : 'dir.resetConfirm'));
   if (d.busy) markBusy(confirmButton, remove ? 'dir.removing' : 'dir.resetting');
   const dialog = modal({ id: 'dir-dialog', labelledBy: 'dir-dialog-title', className: 'dialog--confirm', onClose: closeDialog, canCancel: () => !d.busy },

@@ -3,8 +3,7 @@
 // be pressed). One sync() puts everything in place and changes nothing when everything already is: that is what stops
 // the observer from looping.
 
-import { findHelp, readMemo, stepText, settle, nextStep } from './help.js';
-import { menuParts } from './sections.js';
+import { findHelp, helpPart, readMemo, stepText, settle, nextStep, atScreen } from './help.js';
 import { getUser } from './session.js';
 import { t } from './i18n.js';
 import { el, iconButton } from './ui.js';
@@ -12,12 +11,15 @@ import { permissions, activeRole } from './shell.js';
 
 const KEY = 'journal.help';
 const MARGIN = 16;
+const FIELD = 'input, select, textarea';
+const NARROW = '(max-width: 36rem)';   // as in app.css
 let memory = null;   // the copy for a blocked storage, as in session.js
 let card = null;
 let tag = null;
 let target = null;
 let drawn = '';
 let scrolled = '';
+let pending = null;   // a button of an open window was pressed: the step is done when it is gone
 let queued = false;
 
 function read() {
@@ -32,7 +34,7 @@ function read() {
 // the question for this person in the role of the switch; nobody signed in, no question
 function questionOf(key) {
   const user = getUser();
-  return user ? findHelp(key, permissions(), menuParts(activeRole(user))[0] ?? null) : null;
+  return user ? findHelp(key, permissions(), helpPart(activeRole(user))) : null;
 }
 
 function write(saved) {
@@ -61,6 +63,7 @@ export function stopMemo() {
   tag = null;
   drawn = '';
   scrolled = '';
+  pending = null;
 }
 
 export function initMemo() {
@@ -68,6 +71,9 @@ export function initMemo() {
   for (const type of ['hashchange', 'resize']) window.addEventListener(type, schedule);
   for (const type of ['scroll', 'animationend', 'transitionend']) document.addEventListener(type, schedule, true);
   document.addEventListener('click', onClick, true);
+  document.addEventListener('change', onChange, true);
+  // Escape closes a window without a press: nothing was saved
+  document.addEventListener('cancel', () => { pending = null; }, true);
   schedule();
 }
 
@@ -77,24 +83,64 @@ function schedule() {
   requestAnimationFrame(() => { queued = false; sync(); });
 }
 
-// A press on the target of the current step or of a later one: that step is done. So a skipped step, or a step with
-// nothing to press, never holds the memo back. The press itself goes on as usual.
-function onClick(event) {
+const onItsScreen = (question) => !question.onScreen || atScreen(question.steps[0].href, location.hash);
+
+// The target of the current step or of a later one that holds this element. So a skipped step, or a step with nothing
+// to press, never holds the memo back.
+function hit(from) {
   const saved = read();
   const question = saved && questionOf(saved.key);
-  if (!question) return;
-  for (let i = saved.step; i < question.steps.length; i += 1) {
-    const { target: selector } = question.steps[i];
-    if (!selector || !event.target.closest?.(selector)) continue;
-    const next = nextStep(question, i);
-    if (next === null) stopMemo();
-    else write({ key: saved.key, step: next });
+  if (!question || !onItsScreen(question)) return null;
+  for (let step = saved.step; step < question.steps.length; step += 1) {
+    const { target: selector } = question.steps[step];
+    const node = selector && from.closest?.(selector);
+    if (node) return { question, step, selector, node };
+  }
+  return null;
+}
+
+function advance(question, step) {
+  const next = nextStep(question, step);
+  if (next === null) stopMemo();
+  else write({ key: question.key, step: next });
+  schedule();
+}
+
+// The press itself goes on as usual. In a window it counts only once it has worked: the window stays when the form
+// has an error, and any other press («Отмена») gives the waiting up. A field counts when it is changed, not pressed.
+function onClick(event) {
+  const found = hit(event.target);
+  if (found?.node.getAttribute('aria-disabled') === 'true') return;
+  pending = null;
+  if (!found || found.node.matches(FIELD)) return;
+  const { question, step, selector, node } = found;
+  if (question.steps[step].stay) {
+    write({ key: question.key, step });
     schedule();
-    return;
+  } else if (node.closest('dialog[open]') && !node.matches('#slip-copy')) {   // copying saves nothing and leaves the window
+    pending = { key: question.key, step, selector };
+  } else {
+    // shortcut: a «Сохранить» on the page itself (the settings) counts at the press, its errors are not looked at
+    advance(question, step);
   }
 }
 
+function onChange(event) {
+  const found = hit(event.target);
+  if (found?.node.matches(FIELD)) advance(found.question, found.step);
+}
+
+// The screen redraws an open window while it saves, so the button is looked for by its selector, not as a node.
+function settlePending() {
+  if (!pending || [...document.querySelectorAll('dialog[open]')].some((d) => d.querySelector(pending.selector))) return;
+  const { key, step } = pending;
+  pending = null;
+  const question = questionOf(key);
+  if (question) advance(question, step);
+}
+
 function sync() {
+  settlePending();
   const saved = read();
   if (!saved) {
     if (card) stopMemo();
@@ -112,7 +158,8 @@ function sync() {
   const host = dialog ?? document.body;
   draw(question, step);
   if (card.parentNode !== host) host.append(card);
-  const { target: selector } = question.steps[step];
+  fold(dialog);
+  const selector = onItsScreen(question) ? question.steps[step].target : null;
   // the first one that is on the screen: a search hides rows of a list
   mark(selector ? [...(dialog ?? document).querySelectorAll(selector)].find((n) => n.getClientRects().length > 0) ?? null : null);
   const id = question.key + ':' + step;
@@ -135,6 +182,14 @@ function mark(node) {
   if (node.getAttribute('data-help-tag') !== t('help.here')) node.setAttribute('data-help-tag', t('help.here'));
 }
 
+// One line on a narrow screen, and over a window that reaches the corner of the full card. The width comes from CSS,
+// not from the card as it is now, or folding and unfolding would chase each other.
+function fold(dialog) {
+  const full = parseFloat(getComputedStyle(card).getPropertyValue('--help-memo-w')) * parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const mini = window.matchMedia(NARROW).matches || Boolean(dialog && dialog.getBoundingClientRect().right > document.documentElement.clientWidth - MARGIN - full);
+  if (card.classList.contains('help-memo--mini') !== mini) card.classList.toggle('help-memo--mini', mini);
+}
+
 // The words «Нажмите сюда» are an element of their own (an input has no ::after and a table cuts what sticks out);
 // it follows the target. The card goes to the left corner while it would cover the target in the right one.
 function place(host) {
@@ -147,12 +202,14 @@ function place(host) {
     if (tag.parentNode !== host) host.append(tag);
     const width = tag.offsetWidth;
     const above = box.bottom + 12 + tag.offsetHeight > window.innerHeight;
-    const left = Math.max(8, Math.min(box.left + box.width / 2 - width / 2, document.documentElement.clientWidth - width - 8));
+    // at a field they stand by its right edge: the label of the next field is on the left
+    const field = target.matches(FIELD);
+    const left = Math.max(8, Math.min(field ? box.right - width : box.left + box.width / 2 - width / 2, document.documentElement.clientWidth - width - 8));
     const top = above ? box.top - 12 - tag.offsetHeight : box.bottom + 12;
     tag.classList.toggle('help-tag--above', above);
     tag.style.left = left + 'px';
     tag.style.top = top + 'px';
-    tag.style.setProperty('--arrow', box.left + box.width / 2 - left + 'px');
+    tag.style.setProperty('--arrow', (field && box.width > width ? width / 2 : box.left + box.width / 2 - left) + 'px');
     tagBox = { left, right: left + width, top, bottom: top + tag.offsetHeight };
   } else {
     tag?.remove();

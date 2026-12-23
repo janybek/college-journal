@@ -4,8 +4,8 @@ import { t } from '../i18n.js';
 import { getUser } from '../session.js';
 import { el, pageHeader, searchField, emptyState, refresh } from '../ui.js';
 import { icon } from '../icons.js';
-import { activeRole, menuParts, permissions } from '../shell.js';
-import { helpFor, stepText } from '../help.js';
+import { activeRole, permissions } from '../shell.js';
+import { helpFor, helpPart, stepText } from '../help.js';
 import { startMemo } from '../helpMemo.js';
 
 let state = { query: '', open: null };
@@ -27,7 +27,7 @@ export function render(root) {
 function fill(list) {
   const needle = state.query.trim().toLocaleLowerCase();
   const matches = (q) => [t('help.q.' + q.key), ...q.steps.map((_, i) => stepText(q, i, t))].join('\n').toLocaleLowerCase().includes(needle);
-  const groups = helpFor(permissions(), menuParts(activeRole(getUser()))[0])
+  const groups = helpFor(permissions(), helpPart(activeRole(getUser())))
     .map((group) => ({ ...group, items: group.items.filter(matches) })).filter((group) => group.items.length > 0);
   list.classList.toggle('help-list--empty', groups.length === 0);
   list.replaceChildren(...(groups.length === 0 ? [emptyState('search', el('p', {}, t('help.none')))] : groups.map(card)));

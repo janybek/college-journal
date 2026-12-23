@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { listPermissions } from '../core/permissions.js';
 import { resolveRoute } from '../site/js/router.js';
+import { setPref } from '../site/js/session.js';
 
 const dean = { mustChangePassword: false, permissions: ['dir.list:groups', 'import.apply:groups'] };
 
@@ -346,4 +347,14 @@ test('#/help opens for a person who has a question; a student and the vice-recto
   assert.equal(view('teacher'), 'help');
   assert.equal(view('student'), 'home');
   assert.equal(view('prorector'), 'home');
+});
+
+test('#/help follows the role of the switch: the vice-rector who also teaches gets it only as a teacher', () => {
+  const roles = ['prorector', 'teacher'];
+  const view = () => resolveRoute('#/help', { mustChangePassword: false, roles, permissions: listPermissions(roles) }).view;
+  setPref('role', 'prorector');
+  assert.equal(view(), 'home');
+  setPref('role', 'teacher');
+  assert.equal(view(), 'help');
+  setPref('role', null);
 });

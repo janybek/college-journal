@@ -7,7 +7,7 @@ import { menuParts, tabsOf, menuCurrent, sectionOf, groupOf, SECTIONS } from './
 import { groupInfo, loadGroupInfo } from './groupHead.js';
 import { isTestSite } from './env.js';
 import { reviewCount, onReviewCount } from './reviewCount.js';
-import { helpFor } from './help.js';
+import { helpFor, helpPart } from './help.js';
 
 // The frame around the screens: sign-in pages (a centred card), the student's phone bar, and the staff layout
 // with a sidebar (a drawer on narrow screens) and a top bar. The server checks every right itself; the
@@ -261,7 +261,7 @@ function topbar(groups, view, params, current, role, onLang) {
 
 // «?»: the page of questions, only for a role that has one.
 function helpButton(role, view) {
-  if (helpFor(permissions(), menuParts(role)[0]).length === 0) return null;
+  if (helpFor(permissions(), helpPart(role)).length === 0) return null;
   return el('a', {
     id: 'help-open', class: 'icon-button icon-button--outline help-open', href: '#/help',
     title: t('help.title'), 'aria-label': t('help.title'), 'aria-current': view === 'help' ? 'page' : null,

@@ -185,7 +185,7 @@ function line(a) {
     el('td', {}, badge(t('work.kind.' + a.kind), a.kind === 'srs' ? 'primary' : 'neutral')),
     el('td', { class: 'tasks-table__unit' }, a.unit === null ? '—' : t('work.unit', { n: a.unit }), unit && unit.title ? el('span', { class: 'tasks-table__sub' }, unit.title) : null),
     el('td', { class: 'tasks-table__title' },
-      el('a', { class: 'tasks-table__link', id: 'task-open-' + a.id, 'data-help': 'task-open', href: '#/task/' + encodeURIComponent(a.id) }, a.title),
+      el('a', { class: 'tasks-table__link', id: 'task-open-' + a.id, ...(a.counts.submitted > 0 ? { 'data-help': 'task-open' } : {}), href: '#/task/' + encodeURIComponent(a.id) }, a.title),
       a.topicName ? el('span', { class: 'tasks-table__sub' }, a.topicName) : null),
     el('td', { class: 'tasks-table__due' }, el('span', { class: 'task-due task-due--' + due.tone }, t(due.key, due.params))),
     el('td', {}, progress(a.counts)),
