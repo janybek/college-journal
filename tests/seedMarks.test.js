@@ -59,7 +59,7 @@ test('the change log: three corrections and one applied request with reasons, th
   assert.equal(log.some((x) => x.late === true), true);
 });
 
-test('a second seed changes nothing; the demo data carries the same marks; seedAdmin carries none', () => {
+test('a second seed changes nothing; the demo data carries its own marks; seedAdmin carries none', () => {
   const { store, platform } = stand();
   const count = () => ['attendance', 'unitResults', 'changeLog'].map((t) => store.list(t).length);
   const before = count();
@@ -71,7 +71,8 @@ test('a second seed changes nothing; the demo data carries the same marks; seedA
   seedAdmin(demoStore, demoPlatform);
   assert.deepEqual(['attendance', 'unitResults', 'changeLog'].map((t) => demoStore.list(t).length), [0, 0, 0]);
   assert.equal(seedDemo(demoStore, demoPlatform, { password: 'пароль-демо-1' }), true);
-  assert.deepEqual(['attendance', 'unitResults', 'changeLog'].map((t) => demoStore.list(t).length), before);
+  // the demo data is a set of its own (dev/demoData.js, tests/demoData.test.js): only that it has marks, more than the stand
+  ['attendance', 'unitResults', 'changeLog'].forEach((t, i) => assert.equal(demoStore.list(t).length > before[i], true, t));
 });
 
 test('after the deanery approves the syllabus of «Анатомия», the held pairs get their topics by date', () => {

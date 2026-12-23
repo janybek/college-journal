@@ -119,14 +119,14 @@ test('seedWork: work.mine has non-zero counters for the students with something 
   assert.equal(call('work.mine', {}, 'S2001').data.tasks.length, 0);
 });
 
-test('seedWork: seedDemo gives the same rows of the change log, the assignments and the picture as seed', () => {
+test('seedWork: seedDemo has the assignments of the stand and its own, one picture and a change log', () => {
   const a = stand(createMemoryFiles());
   const platform = createNodePlatform({ now: () => bishkek(TODAY, '12:00'), secret: 'test-secret' });
   const store = createMemoryStore(SCHEMA, platform);
   store.insert('staff', { login: 'admin', fullName: 'Admin Demo', roles: 'admin', passwordHash: 'x', mustChangePassword: false, active: true, lang: 'ru' });
   assert.equal(seedDemo(store, platform, { password: 'pw-for-the-demo', files: createMemoryFiles() }), true);
-  assert.equal(store.list('changeLog').length, a.store.list('changeLog').length);
-  assert.equal(store.list('assignments').length, 3);
+  assert.equal(store.list('changeLog').length > a.store.list('changeLog').length, true);
+  assert.equal(store.list('assignments').length, 7);
   assert.equal(store.list('files').length, 1);
   assert.equal(store.list('files').some((r) => r.state === 'syllabus'), false);
 });

@@ -28,16 +28,16 @@ function emptyBase(t) {
   return config;
 }
 
-test('--demo on an empty base: the administrator is kept, 5 staff and 66 students with Cyrillic names, the password only in the file', async (t) => {
+test('--demo on an empty base: the administrator is kept, 12 staff and 66 students with Cyrillic names, the password only in the file', async (t) => {
   const config = emptyBase(t);
   const adminBefore = snapshotStaff(config)[0];
   const out = [];
   assert.equal((await run(config, out)).code, EXIT.ok);
   const base = open(t, config);
   const staff = base.store.list('staff');
-  assert.deepEqual(staff.map((s) => s.login), ['admin', 'dean', 'prorector', 'teacher1', 'teacher2', 'teacher3']);
+  assert.deepEqual(staff.map((s) => s.login), ['admin', 'dean', 'prorector', ...Array.from({ length: 10 }, (_, i) => `teacher${i + 1}`)]);
   assert.deepEqual(staff[0], adminBefore);                                           // the row of the administrator is the same, field for field
-  assert.deepEqual(staff.slice(1).map((s) => s.fullName), ['Деканат Демо', 'Проректор Демо', 'Преподаватель Один', 'Преподаватель Два', 'Преподаватель Три']);
+  assert.equal(staff.slice(1).every((s) => /^[А-ЯЁӨҮҢ][а-яёөүң]+( [А-ЯЁӨҮҢ][а-яёөүң]+){2}$/.test(s.fullName)), true);
   const students = base.store.list('students');
   assert.equal(students.length, 66);
   assert.equal(students.every((s) => /^[А-ЯЁӨҮҢ][а-яёөүң]+ [А-ЯЁӨҮҢ][а-яёөүң]+$/.test(s.fullName) && !s.mustChangePassword), true);
@@ -216,7 +216,7 @@ test('--demo --wipe: old records are erased, the administrator is the same, demo
   assert.equal(base.store.list('rooms').some((r) => r.name === 'OLD'), false);
   assert.equal(base.store.list('staff').some((s) => s.login === 'old'), false);
   assert.deepEqual(base.store.list('staff')[0], adminBefore);
-  assert.deepEqual([base.store.list('staff').length, base.store.list('students').length, base.store.list('groups').length], [6, 66, 3]);
+  assert.deepEqual([base.store.list('staff').length, base.store.list('students').length, base.store.list('groups').length], [13, 66, 3]);
   assert.equal(loginOf(base, 'dean', passwordOf(config)).ok, true);
   base.close();
   const copy = path.join(config.backupDir, copies(config)[0]);
@@ -267,7 +267,7 @@ test('--demo: the assignments, their works and one picture come with the people;
   const config = emptyBase(t);
   assert.equal((await run(config, [])).code, EXIT.ok);
   const first = open(t, config);
-  assert.deepEqual([first.store.list('assignments').length, first.store.list('submissions').length, first.store.list('files').length], [3, 7, 1]);
+  assert.deepEqual([first.store.list('assignments').length, first.store.list('submissions').length, first.store.list('files').length], [7, 39, 1]);
   const logRows = first.store.list('changeLog').length;
   const oldName = first.store.list('files')[0].stored;
   first.close();
@@ -275,7 +275,7 @@ test('--demo: the assignments, their works and one picture come with the people;
   fs.rmSync(passwordFile(config));
   assert.equal((await runWipe(config, [])).code, EXIT.ok);
   const second = open(t, config);
-  assert.deepEqual([second.store.list('assignments').length, second.store.list('submissions').length, second.store.list('files').length, second.store.list('changeLog').length], [3, 7, 1, logRows]);
+  assert.deepEqual([second.store.list('assignments').length, second.store.list('submissions').length, second.store.list('files').length, second.store.list('changeLog').length], [7, 39, 1, logRows]);
   const newName = second.store.list('files')[0].stored;
   second.close();
   assert.notEqual(newName, oldName);
@@ -289,7 +289,7 @@ test('--demo: the ledger, the requests, the announcements and the exams come wit
   const tables = ['closures', 'requests', 'announcements', 'stateExams', 'stateExamResults', 'subjectExams', 'examAttempts', 'repeats', 'repeatAttempts'];
   const first = open(t, config);
   const counts = tables.map((name) => first.store.list(name).length);
-  assert.deepEqual(counts.slice(0, 4), [4, 4, 3, 1]);
+  assert.deepEqual(counts.slice(0, 4), [9, 4, 3, 1]);
   assert.deepEqual(counts.slice(7), [4, 2]);
   assert.equal(counts.every((n) => n > 0), true);
   // an old record of the owner in a new table must go with the wipe

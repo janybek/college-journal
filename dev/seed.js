@@ -24,6 +24,7 @@ import { closeRepeat, saveAttempt, saveWorks } from '../backend/repeatScores.js'
 import { createRequest, decideRequest } from '../backend/requestData.js';
 import { saveStateExam, saveStateExamScores } from '../backend/stateExamData.js';
 import { saveAnnouncement } from '../backend/announceData.js';
+import { CLOSED_UNITS, DEMO_GROUPS, DEMO_ROOMS, DEMO_STAFF, DEMO_SYLLABI, DEMO_WORKS, FEMALE_NAMES, RETURNED, ROOM_OF } from './demoData.js';
 
 // One password for every fictional person of the dev stand.
 export const DEV_PASSWORD = 'journal2026';
@@ -50,6 +51,7 @@ const STAFF = [
 ];
 
 // The names of the fictional people: Latin for the dev stand, Cyrillic for the demo data of the working base (same sets, same order).
+// The staff of the demo data: dev/demoData.js.
 const NAMES = {
   latin: { given: GIVEN, surnames: SURNAMES, staff: Object.fromEntries(STAFF.map((p) => [p.login, p.fullName])) },
   cyrillic: {
@@ -57,7 +59,6 @@ const NAMES = {
       'Нурзат', 'Руслан', 'Сезим', 'Талант', 'Улан', 'Жылдыз', 'Адилет', 'Гульнара', 'Искендер', 'Кымбат', 'Тилек'],
     surnames: ['Асанов', 'Беков', 'Чыныбеков', 'Дуйшенов', 'Эрмеков', 'Исаев', 'Жумабаев', 'Касымов', 'Мамытов', 'Орозов',
       'Садыков', 'Токтогулов', 'Усенов'],
-    staff: { admin: 'Администратор Демо', dean: 'Деканат Демо', prorector: 'Проректор Демо', teacher1: 'Преподаватель Один', teacher2: 'Преподаватель Два', teacher3: 'Преподаватель Три' },
   },
 };
 
@@ -321,6 +322,216 @@ function fill(store, platform, { passwordHash, names, studentsMustChange, admin,
   applyYearUpgrade(store, platform);
 }
 
+// The marks of the demo data: those of the stand, and two students of a group who miss every second pair (not the ones the scenarios rest on).
+const demoMark = (i, k, pair, first) => ((i === 11 || i === 17) && k % 2 === 0 ? { status: 'absent', noCoat: false, activity: null } : markOfStudent(i, k, pair, first));
+
+// The week of the demo data: every subject gets its pairs on the first fitting cells (at most 3 a day of a group, nobody twice in a cell),
+// the least loaded day first. «Информатика» goes to Thursday or Friday: the holidays of January leave 18 such days, as many as its lessons.
+function demoWeek(subjects, teacherOf, roomIds) {
+  const busy = new Set();
+  const load = {};
+  const rows = [];
+  for (const [group, subject, discipline, count] of subjects) {
+    const days = discipline === 'Информатика' ? [4, 5] : [1, 2, 3, 4, 5];
+    const taken = new Set();
+    for (let n = 0; n < count; n++) {
+      const cells = days.flatMap((weekday) => [1, 2, 3].map((slot) => ({ weekday, slot })))
+        .filter(({ weekday, slot }) => !busy.has(`${group} ${weekday} ${slot}`) && !busy.has(`${teacherOf[subject]} ${weekday} ${slot}`))
+        .sort((a, b) => (taken.has(a.weekday) - taken.has(b.weekday)) || ((load[`${group} ${a.weekday}`] || 0) - (load[`${group} ${b.weekday}`] || 0))
+          || a.slot - b.slot || a.weekday - b.weekday);
+      const cell = cells.find(({ weekday, slot }) => (load[`${group} ${weekday}`] || 0) < 3
+        && [ROOM_OF[discipline], '101', '204', '305', 'Лекционный зал'].some((r) => r && !busy.has(`${r} ${weekday} ${slot}`)));
+      if (!cell) throw new Error(`seed: no free cell of the week for ${discipline} of ${group}`);
+      const { weekday, slot } = cell;
+      const room = [ROOM_OF[discipline], '101', '204', '305', 'Лекционный зал'].find((r) => r && !busy.has(`${r} ${weekday} ${slot}`));
+      for (const who of [group, teacherOf[subject], room]) busy.add(`${who} ${weekday} ${slot}`);
+      load[`${group} ${weekday}`] = (load[`${group} ${weekday}`] || 0) + 1;
+      taken.add(weekday);
+      rows.push({ weekday, slot, subjectId: subject, roomId: roomIds[room] });
+    }
+  }
+  return rows;
+}
+
+// The thematic plan of a discipline of the demo data as the sheets of the file: two units, a lecture and a practice per theme, a control at the end of each.
+function demoSheets(name, teacher, { course, themes }) {
+  const half = Math.ceil(themes.length / 2);
+  const rows = [];
+  [themes.slice(0, half), themes.slice(half)].forEach((list, u) => {
+    list.forEach((theme, i) => rows.push([u + 1, `${u + 1}.${i + 1}`, theme, 2, 2, '', 2, '']));
+    rows.push([u + 1, '', `Модуль ${u + 1} (рубежный контроль)`, '', '', 'модуль', '', '']);
+  });
+  const classHours = themes.length * 4;
+  return sheetsOf([
+    ['Дисциплина', name], ['Преподаватель', teacher], ['Курс', course], ['Семестр', 1], ['Специальность', 'Сестринское дело'],
+    ['Кредиты', Math.round((classHours + themes.length * 2) / 30)], ['Всего часов', classHours + themes.length * 2], ['Аудиторных часов', classHours], ['СРС, часов', themes.length * 2],
+  ], rows);
+}
+
+// The syllabi of the demo data: every discipline has its responsible; approved ones, «Химия» on review, «Биология» not written, one returned.
+function demoSyllabi(store, platform, { staff, disciplines, subjectOf, adminRow, academicYear }) {
+  const admin = { id: adminRow.id, roles: ['admin'], kind: 'staff' };
+  const today = todayOf(platform);
+  for (const [name, discipline] of disciplines) {
+    const { teacherId } = subjectOf.get(name);
+    const teacher = staff.get(teacherId);
+    const writer = { id: teacher.id, roles: ['teacher'], kind: 'staff' };
+    assignResponsible(store, platform, { disciplineId: discipline.id, teacherId, dueDate: name === 'Биология' ? addDays(today, 10) : '' }, admin);
+    if (name === 'Биология') continue;
+    const subjectId = subjectOf.get(name).id;
+    if (name === 'Информатика') {
+      const sheets = syllabus1(teacher.fullName);
+      // one lesson more than on the stand: a half without January holidays has 19 days of the week for it
+      sheets[1].cells.splice(-1, 0, [2, '2.6', 'Повторение: цифровые навыки медсестры', '', 2, '', 2, '']);
+      const first = sheetsApply(store, platform, subjectId, sheets, admin);
+      const sections = { ...SECTIONS_1, title: { ...SECTIONS_1.title, academicYear } };
+      for (const section of ['title', 'goals', 'selfWork', 'literature', 'software', 'policies', 'units']) writeSection(store, platform, admin, first, section, sections[section]);
+      if (!approveSyllabus(store, platform, { syllabusId: first }, admin).approved) throw new Error('seed: the sample syllabus is not approved');
+      const { doc, errors } = parseSyllabus(syllabus2(teacher.fullName));
+      if (errors.length > 0) throw new Error('seed: the sample syllabus does not parse: ' + JSON.stringify(errors));
+      publishSyllabusDoc(store, platform, subjectId, doc, admin, { department: SECTIONS_1.title.department, academicYear }, SECTIONS_1.goals.goal);
+      continue;
+    }
+    const data = DEMO_SYLLABI[name];
+    const title = { department: data.department, faculty: 'Факультет сестринского дела', academicYear, course: data.course };
+    const sheets = demoSheets(name, teacher.fullName, data);
+    if (name !== 'Химия' && name !== RETURNED.discipline) {
+      const { doc, errors } = parseSyllabus(sheets);
+      if (errors.length > 0) throw new Error(`seed: the syllabus of ${name} does not parse: ` + JSON.stringify(errors));
+      publishSyllabusDoc(store, platform, subjectId, doc, admin, title, data.goal);
+      continue;
+    }
+    // written by the responsible and sent to the deanery
+    const draft = sheetsApply(store, platform, subjectId, sheets, writer);
+    writeSection(store, platform, writer, draft, 'title', title);
+    writeSection(store, platform, writer, draft, 'goals', { goal: data.goal });
+    if (!submitSyllabus(store, platform, { syllabusId: draft }, writer).submitted) throw new Error(`seed: the syllabus of ${name} is not submitted`);
+    if (name === 'Химия') {
+      const line = store.list('syllabusLines').find((l) => l.disciplineId === discipline.id);
+      setReviewDue(store, platform, { lineId: line.id, date: addDays(today, 5) }, admin);
+    } else {
+      returnSyllabus(store, platform, { syllabusId: draft, remark: RETURNED.remark }, admin);
+    }
+  }
+}
+
+// The semester of the demo data: from the Monday 16 weeks before this week to the Saturday of week 20, the last week is the credit week,
+// 1 and 7 January off. A substitution and a cancelled pair next week, as on the stand.
+function demoPairs(store, platform) {
+  const thisMonday = mondayOf(todayOf(platform));
+  const start = addDays(thisMonday, -112);
+  const end = addDays(start, 19 * 7 + 5);
+  const holidays = [start, end].flatMap((d) => [`${d.slice(0, 4)}-01-01`, `${d.slice(0, 4)}-01-07`]).filter((d) => d >= start && d <= end);
+  store.insertMany('settings', settingsToRows({ semesterStart: start, semesterEnd: end, holidays: [...new Set(holidays)], bells: DEFAULT_BELLS, semester: 1 }));
+  store.insertMany('settings', extraToRows({ examStart: addDays(end, -5), examEnd: end, collegeName: 'Медицинский колледж (пробные данные)' }));
+  generateSchedule(store, platform);
+
+  const groups = new Map(store.list('groups').map((g) => [g.name, g.id]));
+  const subjects = store.list('subjects');
+  const pairs = store.list('pairs');
+  const nextMonday = addDays(thisMonday, 7);
+  const nextPair = (name, group) => {
+    const subject = subjects.find((s) => s.name === name && s.groupId === groups.get(group));
+    return pairs.filter((p) => p.subjectId === subject.id && p.date >= nextMonday).sort((a, b) => a.date.localeCompare(b.date) || a.slot - b.slot)[0];
+  };
+  const substitute = nextPair('Анатомия', '01-1');
+  const cancelled = nextPair('Информатика', '02-1');
+  const free = store.list('staff').find((s) => s.roles === 'teacher' && !pairs.some((p) => p.teacherId === s.id && p.date === substitute?.date && p.slot === substitute?.slot));
+  if (substitute && free) store.update('pairs', substitute.id, { teacherId: free.id, changed: true, substitute: true, note: 'Замена' });
+  if (cancelled) store.update('pairs', cancelled.id, { status: 'cancelled', changed: true });
+  relayout(store);
+}
+
+// The control and the self-study of unit 1 of every subject with a syllabus (seedMarks does 01-1 and 02-1 of «Информатика»), then some units are closed.
+function demoUnits(store, platform) {
+  const groups = new Map(store.list('groups').map((g) => [g.id, g.name]));
+  const staff = new Map(store.list('staff').map((p) => [p.id, p]));
+  const students = store.list('students');
+  for (const subject of store.list('subjects')) {
+    const group = groups.get(subject.groupId);
+    if (['Химия', 'Биология', RETURNED.discipline].includes(subject.name) || (subject.name === 'Информатика' && group !== '03-1')) continue;
+    const teacher = staffUser(staff.get(subject.teacherId));
+    const own = students.filter((s) => s.groupId === subject.groupId);
+    for (const [field, value] of [['control', (i) => 22 + ((i * 5) % 19)], ['self', (i) => 10 + ((i * 3) % 11)]]) {
+      saveUnitResults(store, platform, { subjectId: subject.id, unit: 1, field, items: own.map((s, i) => ({ studentId: s.id, value: value(i) })) }, teacher);
+    }
+    if (CLOSED_UNITS.some(([name, g]) => name === subject.name && g === group)) closeUnit(store, platform, { subjectId: subject.id, unit: 1 }, teacher);
+  }
+}
+
+// The self-study assignments of the new subjects: eight works handed in, six checked, two wait.
+function demoWorks(store, platform) {
+  const today = todayOf(platform);
+  const clock = (days, time) => {
+    const ms = parseLocalDateTime(`${addDays(today, days)} ${time}:00`);
+    return Object.assign(Object.create(platform), { now: () => ms });
+  };
+  const groups = new Map(store.list('groups').map((g) => [g.name, g.id]));
+  for (const work of DEMO_WORKS) {
+    const subject = store.list('subjects').find((s) => s.name === work.discipline && s.groupId === groups.get(work.group));
+    const teacher = staffUser(store.list('staff').find((p) => p.id === subject.teacherId));
+    const { assignment } = saveAssignment(store, clock(-10, '10:00'), {
+      subjectId: subject.id, unit: 2, topicId: '', kind: 'srs', title: work.title, description: work.description, dueDate: addDays(today, -2), dueTime: '23:59', maxPoints: 10,
+    }, teacher);
+    const own = store.list('students').filter((s) => s.groupId === subject.groupId).sort(byCard).slice(0, 8)
+      .map((row) => ({ id: row.id, roles: ['student'], kind: 'student', row }));
+    own.forEach((student, i) => submitWork(store, clock(-4, `1${i}:00`), { assignmentId: assignment.id, text: work.text, fileIds: [] }, student));
+    own.slice(0, 6).forEach((student, i) => {
+      const attempt = currentAttempt(store.list('submissions').filter((r) => r.assignmentId === assignment.id && r.studentId === student.id));
+      gradeWork(store, clock(-1, '10:00'), { assignmentId: assignment.id, studentId: student.id, attemptId: attempt.id, verdict: 'checked', points: 6 + ((i * 3) % 5), comment: '' }, teacher);
+    });
+  }
+}
+
+// The demo data of the working base: a medical college at the end of the autumn half. The people and the disciplines are those of dev/demoData.js,
+// the scenarios (works, ledger, exam, repeat courses) are those of the stand.
+function fillDemo(store, platform, { passwordHash, admin, files }) {
+  const common = { passwordHash, mustChangePassword: false, active: true };
+  const staffRows = DEMO_STAFF.map((person) => store.insert('staff', { ...person, ...common, lang: 'ru' }));
+  const byLogin = new Map(staffRows.map((p) => [p.login, p]));
+  const staff = new Map(staffRows.map((p) => [p.id, p]));
+  const rooms = Object.fromEntries(DEMO_ROOMS.map((name) => [name, store.insert('rooms', { name }).id]));
+  const disciplines = new Map([...new Set(Object.values(DEMO_GROUPS).flat().map(([name]) => name))].map((name) => [name, store.insert('disciplines', { name })]));
+
+  const subjectOf = new Map();                               // discipline -> its subject of the first group that has it
+  const teacherOf = {};
+  const week = [];
+  const { given, surnames } = NAMES.cyrillic;
+  GROUPS.forEach((def, g) => {
+    const group = store.insert('groups', { name: def.name, course: def.course });
+    store.insertMany('students', Array.from({ length: STUDENTS_PER_GROUP }, (_, i) => {
+      const number = g * STUDENTS_PER_GROUP + i;
+      const name = given[number % given.length];
+      return {
+        fullName: `${surnames[(number * 5 + g) % surnames.length]}${FEMALE_NAMES.includes(name) ? 'а' : ''} ${name}`,
+        groupId: group.id, cardNo: `S${def.card}${String(i + 1).padStart(3, '0')}`, ...common, lang: 'ky',
+      };
+    }));
+    for (const [name, login, count] of DEMO_GROUPS[def.name]) {
+      const subject = store.insert('subjects', {
+        name, disciplineId: disciplines.get(name).id, teacherId: byLogin.get(login).id, groupId: group.id, scheme: 'A',
+      });
+      if (!subjectOf.has(name)) subjectOf.set(name, subject);
+      teacherOf[subject.id] = subject.teacherId;
+      week.push([def.name, subject.id, name, count]);
+    }
+  });
+  week.sort((a, b) => (b[2] === 'Информатика') - (a[2] === 'Информатика') || b[3] - a[3]);
+  store.insertMany('weekTemplate', demoWeek(week, teacherOf, rooms));
+
+  const year = yearOf(addDays(mondayOf(todayOf(platform)), -112));
+  demoSyllabi(store, platform, { staff, disciplines, subjectOf, adminRow: admin, academicYear: `${year}–${year + 1}` });
+  demoPairs(store, platform);
+  seedMarks(store, platform, { skip: false, mark: demoMark });
+  seedWork(store, platform, files);
+  demoWorks(store, platform);
+  demoUnits(store, platform);
+  seedLedger(store, platform, { extra: false });
+  seedExam(store, platform, { assistants: byLogin.get('teacher3').fullName });
+  seedRepeat(store, platform, { commission: `${byLogin.get('teacher4').fullName}, ${byLogin.get('teacher5').fullName}` });
+  applyYearUpgrade(store, platform);
+}
+
 // A small real PDF (one page, the text «Syllabus sample»), with a proper cross-reference table.
 export function sampleSyllabusPdf() {
   const stream = 'BT /F1 24 Tf 72 700 Td (Syllabus sample) Tj ET';
@@ -371,7 +582,7 @@ export function seed(store, platform, files = null, { repeats = true, progress =
   seedSyllabusFile(store, platform, files);
 }
 
-// The demo data for the working base (Cyrillic names, one password given by the caller): the same data set as the stand, but on a base
+// The demo data for the working base (Cyrillic names, one password given by the caller): a medical college (fillDemo), on a base
 // that already has its administrator. The administrator is not touched: no password, no roles, no name. Everything is one transaction
 // when the store has them. Does nothing but refuse (returns false) when the store has anyone besides one administrator.
 export function seedDemo(store, platform, { password, files = null }) {
@@ -379,7 +590,7 @@ export function seedDemo(store, platform, { password, files = null }) {
   const admin = staff.find((person) => person.login === 'admin');
   if (!admin || staff.length !== 1 || !String(admin.roles).split(',').includes('admin')) return false;
   const passwordHash = hashPassword(platform, password);
-  const run = () => fill(store, platform, { passwordHash, names: NAMES.cyrillic, studentsMustChange: false, admin, files });
+  const run = () => fillDemo(store, platform, { passwordHash, admin, files });
   if (typeof store.transaction === 'function') store.transaction(run);
   else run();
   return true;
@@ -431,7 +642,7 @@ function markOfStudent(i, k, pair, first) {
 
 // The marks of the stand: every past pair is held except the last past pair of «Анатомия» in 02-1; the control and the self-work of unit 1
 // of «Информатика»; three corrections for the change log. Written through the functions of the journal, by the people of the stand.
-function seedMarks(store, platform) {
+function seedMarks(store, platform, { skip = true, mark = markOfStudent } = {}) {
   const today = localDate(platform.now());
   const staff = new Map(store.list('staff').map((p) => [p.id, p]));
   const groups = new Map(store.list('groups').map((g) => [g.id, g]));
@@ -441,14 +652,14 @@ function seedMarks(store, platform) {
   const order = (a, b) => a.date.localeCompare(b.date) || a.slot - b.slot;
 
   const past = (subject) => store.list('pairs').filter((p) => p.subjectId === subject.id).sort(order);
-  const skipped = past(subjects.find((s) => s.name === 'Анатомия' && groups.get(s.groupId).name === '02-1')).filter((p) => p.date < today && p.status === 'planned').at(-1);
+  const skipped = skip ? past(subjects.find((s) => s.name === 'Анатомия' && groups.get(s.groupId).name === '02-1')).filter((p) => p.date < today && p.status === 'planned').at(-1) : null;
   for (const subject of subjects) {
     const group = students.filter((s) => s.groupId === subject.groupId);
     const pairs = past(subject);
     const first = pairs.find((p) => ['planned', 'running', 'closed'].includes(p.status));
     pairs.forEach((pair, k) => {
-      if (pair.date >= today || pair.status !== 'planned' || pair.id === skipped.id) return;
-      const items = group.map((s, i) => ({ studentId: s.id, ...markOfStudent(i, k, pair, pair === first) }));
+      if (pair.date >= today || pair.status !== 'planned' || pair.id === skipped?.id) return;
+      const items = group.map((s, i) => ({ studentId: s.id, ...mark(i, k, pair, pair === first) }));
       const at = `${pair.date} ${addMinutes(pair.startTime, 85)}:00`;
       writeMarks(store, { pair, subject, items, existing: new Map(), actorId: pair.teacherId, at });
     });
@@ -475,7 +686,7 @@ function seedMarks(store, platform) {
   const dean = userOf(store.list('staff').find((p) => p.login === 'dean'));
   const group2 = students.filter((s) => s.groupId === second.groupId);
   const pair = past(second)[3];
-  const was = markOfStudent(4, 3, pair, false);
+  const was = mark(4, 3, pair, false);
   savePairMarks(store, platform, { pairId: pair.id, marks: [{ studentId: group2[4].id, ...was, status: was.status === 'present' ? 'late' : 'present' }], reason: 'Ошибка при заполнении' }, dean);
 
   // 3. the manual current points of one student: two more than the calculated ones, not above the scheme
@@ -614,7 +825,7 @@ const byCard = (a, b) => a.cardNo.localeCompare(b.cardNo);
 //   «Информатика» 01-1 (teacher1): unit 1 closed; four requests of teacher1 on it: the control of student 3 waits for the deanery, a mark of the
 //   first student who was absent on the first pair waits for the vice-rector, the control of student 7 is applied, the manual current of student 9 is rejected;
 //   three announcements; the state exam of 03-1 with 20 scores of 22.
-export function seedLedger(store, platform) {
+export function seedLedger(store, platform, { extra = true } = {}) {
   const staff = (login) => {
     const row = store.list('staff').find((p) => p.login === login);
     if (!row) throw new Error(`seed: no person ${login} for the ledger`);
@@ -627,7 +838,7 @@ export function seedLedger(store, platform) {
   if (!subject) throw new Error('seed: no «Информатика» of teacher1 in 01-1 for the ledger');
 
   const { semesterEnd } = readSettings(store.list('settings'));
-  store.insertMany('settings', extraToRows({ examStart: addDays(semesterEnd, -6), examEnd: semesterEnd, collegeName: 'Учебный колледж (стенд)' }));
+  if (extra) store.insertMany('settings', extraToRows({ examStart: addDays(semesterEnd, -6), examEnd: semesterEnd, collegeName: 'Учебный колледж (стенд)' }));
 
   // unit 1: the control and the self-work of every student (the marks of the stand leave two students without them), then the closing
   const students = store.list('students').filter((s) => s.groupId === subject.groupId).sort(byCard);
@@ -684,7 +895,7 @@ export function seedLedger(store, platform) {
 //   two students fall to the admission threshold or below, one has no control of unit 2 (no result of the unit: not admitted); the others are admitted;
 //   the first attempts of the admitted by the semester points: excellent, good, fair and one fail by the best and the worst; two have nothing yet,
 //   one did not come, one is incomplete; the rest sit between fair and the maximum.
-export function seedExam(store, platform) {
+export function seedExam(store, platform, { assistants = 'Ассистент Стендовый' } = {}) {
   const teacherRow = store.list('staff').find((p) => p.login === 'teacher1');
   const group = store.list('groups').find((g) => g.name === '02-1');
   const subject = teacherRow && group && store.list('subjects').find((s) => s.name === 'Информатика' && s.groupId === group.id && s.teacherId === teacherRow.id);
@@ -740,7 +951,7 @@ export function seedExam(store, platform) {
   store.insertMany('closures', [[1, 6, '15:00:00'], [2, 5, '15:00:00']].map(([unit, ago, time]) => ({
     subjectId: subject.id, planSemester, unit, closedBy: teacher.id, closedAt: `${addDays(today, -ago)} ${time}`, reopenedBy: '', reopenedAt: '',
   })));
-  store.insertMany('subjectExams', [{ subjectId: subject.id, planSemester, date, examiner: '', assistants: 'Ассистент Стендовый', ...stamp }]);
+  store.insertMany('subjectExams', [{ subjectId: subject.id, planSemester, date, examiner: '', assistants, ...stamp }]);
   store.insertMany('examAttempts', [...outcomes].map(([studentId, result]) => ({
     subjectId: subject.id, planSemester, studentId, no: 1, date, outcome: result.outcome, score: result.score, commission: '', ...stamp,
   })));
@@ -758,7 +969,7 @@ export function seedExam(store, platform) {
 // The chain of dates (days from today): first sits and the head of the exam -3 -> the final sheet closed -3 -> retakes -2, -1 -> the orders «12-с»:
 // S2006 -3 (deadline -2), S2003 and S2020 -1, S2001 today -> the tries and works of the repeat today; the deadline of the others is 30 days ahead.
 // The pairs of the closed units stay planned (a condition of the stand): they cannot be marked.
-export function seedRepeat(store, platform) {
+export function seedRepeat(store, platform, { commission = 'Комиссия Стендовая' } = {}) {
   const find = (login) => {
     const row = store.list('staff').find((p) => p.login === login);
     if (!row) throw new Error(`seed: no person ${login} for the repeat courses`);
@@ -797,7 +1008,7 @@ export function seedRepeat(store, platform) {
   const again = (student, k) => Math.min(split.exam, student.exam + k, Math.max(student.exam, scheme.fair - 1 - student.semester));
   store.insertMany('examAttempts', [
     sit(failed, 2, 2, again(failed, 1)),
-    sit(failed, 3, 1, again(failed, 2), 'Комиссия Стендовая'),
+    sit(failed, 3, 1, again(failed, 2), commission),
     sit(oneSitA, 1, 3, failExam(oneSitA)),
     sit(oneSitB, 1, 3, failExam(oneSitB)),
   ]);
