@@ -2,7 +2,7 @@ import { call } from '../api.js';
 import { t } from '../i18n.js';
 import { el, errorKey, badge, emptyState, pageHeader, refresh } from '../ui.js';
 import { fullDate } from '../dirInfo.js';
-import { openHref, shortFio, teachersLine } from '../documents.js';
+import { canStartHere, openHref, shortFio, teachersLine } from '../documents.js';
 import { openAssignDialog } from './docAssign.js';
 import { openChooseDialog } from './docChoose.js';
 
@@ -122,7 +122,11 @@ function syllabusSection(data) {
   }
   return section('doc-syllabus-title', t('docs.syllabi'),
     data.halves.length === 0
-      ? el('p', {}, badge(t('docs.state.none'), 'danger'))
+      ? el('div', { class: 'doc-waiting' },
+        badge(t('docs.state.none'), 'danger'),
+        canStartHere(data)
+          ? el('a', { class: 'button button--primary', id: 'doc-start', href: openHref({ disciplineId: data.discipline.id }) }, t('sform.fill'))
+          : null)
       : el('ul', { class: 'doc-halves' }, data.halves.map((half) => halfRow(data, half))));
 }
 

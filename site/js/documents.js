@@ -56,6 +56,12 @@ export function openHref(row) {
   return '#/syllabus/d/' + encodeURIComponent(row.disciplineId) + half;
 }
 
+// The card (docs.discipline) offers «Заполнить»: no syllabus yet, the server allows the start (can.start) and the page of
+// the syllabus by the discipline opens to this person (there is a line, or he is the deanery, who may assign).
+export function canStartHere({ halves, waiting, line, can }) {
+  return halves.length === 0 && waiting.length === 0 && can.start && Boolean(line || can.assign);
+}
+
 export const cardHref = (disciplineId) => '#/documents/discipline/' + encodeURIComponent(disciplineId);
 
 // ---- The window «Выберите силлабус»: one candidate (a row of `candidates` of docs.discipline), the words of the refusals ----

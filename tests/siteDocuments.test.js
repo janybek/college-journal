@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DOC_TABS, tabOf, tabCounts, overdue, nextKey, stateKey, teachersLine, openHref, cardHref, candidateLine, candidateParts, chooseError } from '../site/js/documents.js';
+import { DOC_TABS, tabOf, tabCounts, overdue, nextKey, stateKey, teachersLine, openHref, cardHref, canStartHere, candidateLine, candidateParts, chooseError } from '../site/js/documents.js';
 import { setLang } from '../site/js/i18n.js';
 
 test('tabs: the three of them, an unknown one is «Утверждённые»', () => {
@@ -74,4 +74,14 @@ test('chooseError: groups and reasons of line_locked, the confirmation of needs_
   assert.deepEqual(chooseError({ code: 'needs_confirm' }), { key: 'docs.choose.warning', params: {}, confirm: true });
   assert.deepEqual(chooseError({ code: 'forbidden' }), { key: 'error.forbidden', params: {} });
   assert.deepEqual(chooseError(null), { key: 'error.internal', params: {} });
+});
+
+test('canStartHere: no syllabus, the server allows the start and the page of the discipline opens to this person', () => {
+  const card = (over = {}, can = {}) => ({ halves: [], waiting: [], line: { id: 'l1' }, ...over, can: { start: true, assign: false, ...can } });
+  assert.equal(canStartHere(card()), true);
+  assert.equal(canStartHere(card({ line: null }, { assign: true })), true);
+  assert.equal(canStartHere(card({ line: null })), false);      // a teacher with no line: the page by the discipline would refuse
+  assert.equal(canStartHere(card({}, { start: false })), false);
+  assert.equal(canStartHere(card({ halves: [{ semester: 1 }] })), false);
+  assert.equal(canStartHere(card({ waiting: [1] })), false);
 });
