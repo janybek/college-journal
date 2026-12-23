@@ -370,7 +370,7 @@ function pairHeadCell(pair, can, today) {
   const menu = pairActions(pair, can);
   return el('th', { scope: 'col', class: `jg-pair-head${menu.length > 0 ? ' has-menu' : ''}${narrow ? ' is-narrow' : ''}${pair.status === 'planned' ? ' is-planned' : ''}${open ? ' is-open' : ''}${pair.date === today ? ' is-today' : ''}`, tabindex: open ? null : '0', 'data-pair': pair.id },
     open ? el('button', {
-      type: 'button', class: 'jg-open', id: openId(pair), 'aria-haspopup': 'dialog',
+      type: 'button', class: 'jg-open', id: openId(pair), 'data-help': 'journal-pair', 'aria-haspopup': 'dialog',
       'aria-label': t('journal.marks.open', { date: dayMonth(pair.date), kind: t(kindKey) }), onclick: () => openMarks(pair),
     }) : null,
     el('span', { class: 'jg-pair-head__date' }, dayMonth(pair.date)),

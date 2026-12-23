@@ -105,7 +105,7 @@ function halfRow(data, half) {
     el('span', { class: 'doc-half__name' }, t('docs.half.' + half.semester)),
     stateText,
     el('span', { class: 'doc-half__meta' }, meta),
-    el('a', { class: 'button button--secondary doc-half__open', id: 'doc-open-' + half.semester, href }, t('docs.open')));
+    el('a', { class: 'button button--secondary doc-half__open', id: 'doc-open-' + half.semester, 'data-help': 'doc-open', href }, t('docs.open')));
 }
 
 function syllabusSection(data) {

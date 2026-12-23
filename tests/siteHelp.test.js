@@ -74,6 +74,9 @@ test('HELP: a person sees only the questions of their rights and part', () => {
   const dean = listPermissions(['dean']);
   const office = helpFor(dean, 'office');
   assert.ok(keys(office).includes('studentAdd') && keys(office).includes('settings'));
+  assert.equal(keys(helpFor(listPermissions(['admin']), 'office')).length, 13);
+  assert.equal(keys(office).length, 12);
+  assert.equal(keys(office).includes('staffAdd'), false);
   assert.ok(office.every((g) => g.items.every((x) => x.part === 'office' && x.section === g.section)));
   assert.equal(keys(helpFor(dean, 'subjects')).includes('lessonStart'), false);
   assert.ok(keys(helpFor(listPermissions(['teacher']), 'subjects')).includes('lessonStart'));

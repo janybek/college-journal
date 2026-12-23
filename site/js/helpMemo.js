@@ -64,7 +64,7 @@ export function stopMemo() {
 }
 
 export function initMemo() {
-  new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
+  new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'hidden'] });
   for (const type of ['hashchange', 'resize']) window.addEventListener(type, schedule);
   for (const type of ['scroll', 'animationend', 'transitionend']) document.addEventListener(type, schedule, true);
   document.addEventListener('click', onClick, true);
@@ -113,7 +113,8 @@ function sync() {
   draw(question, step);
   if (card.parentNode !== host) host.append(card);
   const { target: selector } = question.steps[step];
-  mark(selector ? (dialog ?? document).querySelector(selector) : null);
+  // the first one that is on the screen: a search hides rows of a list
+  mark(selector ? [...(dialog ?? document).querySelectorAll(selector)].find((n) => n.getClientRects().length > 0) ?? null : null);
   const id = question.key + ':' + step;
   if (target && scrolled !== id) {
     scrolled = id;

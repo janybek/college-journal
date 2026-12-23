@@ -124,7 +124,7 @@ function line(row, teacher) {
       el('span', { class: 'journals-table__name' },
         el('span', { class: 'discipline', 'data-tone': avatarTone(row.name) },
           el('span', { class: 'discipline__swatch', 'aria-hidden': 'true' }),
-          el('a', { class: 'journals-table__link', id: 'journal-open-' + row.subjectId, href: '#/journal/' + row.subjectId },
+          el('a', { class: 'journals-table__link', id: 'journal-open-' + row.subjectId, 'data-help': 'journal-open', href: '#/journal/' + row.subjectId },
             el('span', { class: 'discipline__name' }, row.name || '—'))),
         cover ? badge(t('journal.list.cover'), 'neutral') : null)),
     teacher ? null : el('td', {}, el('span', { class: 'person' }, avatar(row.teacherName),

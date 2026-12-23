@@ -99,7 +99,10 @@ function card(tab, row) {
   const { can } = state.data;
   return el('article', { class: 'card doc-card', 'data-tab': tab },
     el('div', { class: 'doc-card__top' },
-      el('a', { class: 'doc-card__link', id: `docs-open-${tab}-${row.disciplineId}`, href: cardHref(row.disciplineId) }, row.disciplineName || '—'),
+      el('a', {
+        class: 'doc-card__link', id: `docs-open-${tab}-${row.disciplineId}`, href: cardHref(row.disciplineId),
+        ...(tab === 'development' ? { 'data-help': 'docs-development-card' } : tab === 'review' ? { 'data-help': 'docs-review-card' } : {}),
+      }, row.disciplineName || '—'),
       badgeOf(tab, row)),
     el('div', { class: 'doc-card__sub' }, ...subOf(tab, row, can),
       row.waiting && can.choose ? el('button', {

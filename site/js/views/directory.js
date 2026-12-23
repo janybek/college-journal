@@ -327,7 +327,7 @@ function line(row, rights, withActions) {
   const keys = shownColumns();
   const linked = config.card === true && can(config.cardAction ?? 'dir.card', state.table);
   const nameCell = () => (linked
-    ? el('a', { class: 'table__label dir-link', id: nameId, href: cardHref(state.table, row.id) }, display(config.label, row))
+    ? el('a', { class: 'table__label dir-link', id: nameId, href: cardHref(state.table, row.id), ...(state.table === 'groups' ? { 'data-help': 'group-open' } : {}) }, display(config.label, row))
     : el('span', { class: 'table__label', id: nameId }, display(config.label, row)));
   const cells = keys.map((key) => el('td', { class: cellClass(key) },
     key !== config.label ? display(key, row)
@@ -336,7 +336,7 @@ function line(row, rights, withActions) {
   const figures = extraKeys().map((key) => el('td', { class: extraClass(key) }, extraCell(key, state.info.get(row.id))));
   const status = person ? el('td', {}, statusCell(row, state.info?.get(row.id))) : null;
   const action = (kind, iconName, textKey, onClick, extra = '') => iconButton({
-    id: `dir-${kind}-${row.id}`, iconName, label: t(textKey), onClick, className: 'row-action' + extra, attrs: { 'aria-describedby': nameId },
+    id: `dir-${kind}-${row.id}`, iconName, label: t(textKey), onClick, className: 'row-action' + extra, attrs: { 'aria-describedby': nameId, ...(kind === 'reset' ? { 'data-help': 'password-reset' } : {}) },
   });
   const actions = withActions ? el('td', { class: 'table__actions' },
     rights.save ? action('edit', 'pencil', 'common.edit', () => openEdit(row)) : null,
@@ -450,7 +450,7 @@ function formField(key, d) {
   }
   if (def.kind === 'active') return switchField({ id, label, checked: value, hint, error, onChange: set });
   const plain = def.id ? { autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', class: 'field__input field__input--mono' } : {};
-  const mark = key === 'fullName' ? { 'data-help': 'full-name' } : {};
+  const mark = key === 'fullName' ? { 'data-help': 'full-name' } : key === 'name' ? { 'data-help': 'name' } : {};
   return field({ id, label, value, hint, error, onInput: set, attrs: { maxlength: def.maxLength, autocomplete: 'off', ...plain, ...mark } });
 }
 

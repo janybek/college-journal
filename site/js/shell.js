@@ -305,6 +305,6 @@ function tabStrip(section, permissionList) {
   const tabs = tabsOf(section.section, permissionList, section.groupId);
   if (tabs.length < 2) return null;
   return el('nav', { class: 'tabs', 'aria-label': t('nav.tabs') },
-    tabs.map((tab) => el('a', { class: 'tabs__link', href: tab.href, 'aria-current': tab.name === section.tab ? 'page' : null }, t(tab.textKey))));
+    tabs.map((tab) => el('a', { class: 'tabs__link', ...(section.section === 'group' && tab.name === 'journals' ? { 'data-help': 'group-journal' } : {}), href: tab.href, 'aria-current': tab.name === section.tab ? 'page' : null }, t(tab.textKey))));
 }
 

@@ -11,6 +11,9 @@ import { addDays, addMinutes, isDate, isTime, mondayOf } from '../dates.js';
 import { groupByDay, pairFlags, canEditPair, canRestorePair, pairPatch, templateHref, inExamWeek, examDayLabel } from '../pairs.js';
 import { weekNav, weekView, pairDetails, pairCardId, pairTime, weekdayDate, lessonPieces, flagBadge } from './pairParts.js';
 
+// what «Помощь» points at: a card that opens the change window, not one that only shows the pair
+const CHANGE_MARK = { 'data-help': 'pair-change' };
+
 // The deanery's schedule (#/schedule): the week of a group or of a teacher, or one day across all groups. A week
 // is a grid on a wide window (pair numbers down the left, days across) and a list of days on a narrower one. A pair
 // that may still change opens a dialog to substitute the teacher, move the pair, change the room or cancel it;
@@ -301,6 +304,9 @@ function weekBody(shown) {
     dayHref: state.mode === 'group' && can('dir.list:weekTemplate') ? (date) => templateHref(state.groupId, date) : null,
   });
   if (state.freshId) week.querySelector('#' + CSS.escape(pairCardId({ id: state.freshId })))?.classList.add('is-fresh');
+  for (const pair of canChange() ? shown.pairs.filter((p) => canEditPair(p, state.today)) : []) {
+    week.querySelector('#' + CSS.escape(pairCardId(pair)))?.setAttribute('data-help', CHANGE_MARK['data-help']);
+  }
   return el('div', { class: 'schedule-week' },
     shown.pairs.length === 0 ? note('info', t('schedule.emptyWeek')) : null,
     week);
@@ -447,7 +453,7 @@ function changeDialog(d) {
     pairHeader(d, 'schedule.change.title'),
     el('form', { class: 'form', novalidate: true, onsubmit: (event) => { event.preventDefault(); savePair(d); } },
       selectField({
-        id: FIELD_IDS.teacherId, label: t('schedule.teacher'), value: d.values.teacherId,
+        id: 'pair-teacher', label: t('schedule.teacher'), value: d.values.teacherId,
         options: teachers.map((person) => ({ value: person.id, label: person.fullName })),
         hint: t('schedule.teacherHint'), error: d.fieldErrors.teacherId ?? null, onChange: (value) => edited(d, 'teacherId', value),
       }),

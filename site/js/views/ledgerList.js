@@ -119,7 +119,7 @@ function body(teacher, strip = null) {
 // A card of the teacher's own subject: the name, the group and the marks.
 function card(row) {
   return el('li', { class: 'lg-card' },
-    el('a', { class: 'lg-card__link', id: 'ledger-open-' + row.subjectId, href: '#/ledger/' + encodeURIComponent(row.subjectId) },
+    el('a', { class: 'lg-card__link', id: 'ledger-open-' + row.subjectId, 'data-help': 'ledger-open', href: '#/ledger/' + encodeURIComponent(row.subjectId) },
       el('span', { class: 'lg-card__top' },
         el('span', { class: 'discipline', 'data-tone': avatarTone(row.name) },
           el('span', { class: 'discipline__swatch', 'aria-hidden': 'true' }),
@@ -140,7 +140,7 @@ function table(rows) {
         el('td', { class: 'lg-table__subject' },
           el('span', { class: 'discipline', 'data-tone': avatarTone(row.name) },
             el('span', { class: 'discipline__swatch', 'aria-hidden': 'true' }),
-            el('a', { class: 'lg-table__link', id: 'ledger-open-' + row.subjectId, href: '#/ledger/' + encodeURIComponent(row.subjectId) },
+            el('a', { class: 'lg-table__link', id: 'ledger-open-' + row.subjectId, 'data-help': 'ledger-open', href: '#/ledger/' + encodeURIComponent(row.subjectId) },
               el('span', { class: 'discipline__name' }, row.name || '—')))),
         el('td', {}, el('span', { class: 'person' }, avatar(row.teacherName), el('span', { class: 'person__name' }, row.teacherName || '—'))),
         el('td', {}, el('span', { class: 'lg-marks' }, marks(row))),

@@ -248,7 +248,7 @@ function cell(weekday, slot, row, tones) {
       : el('div', attrs, parts);
   }
   if (!editable || slot > state.data.bells.length) return null;
-  return el('button', { type: 'button', id: cellId(weekday, slot), class: 'slot-add', onclick: () => openCell(weekday, slot, null) },
+  return el('button', { type: 'button', id: cellId(weekday, slot), class: 'slot-add', 'data-help': 'template-cell', onclick: () => openCell(weekday, slot, null) },
     icon('plus'), el('span', { class: 'visually-hidden' }, t('template.add', { place: placeText(weekday, slot) })));
 }
 

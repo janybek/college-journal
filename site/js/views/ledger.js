@@ -200,7 +200,7 @@ function unitHead(view, column) {
   const hint = closeNote(unit);
   let action = null;
   if (canCloseUnit(unit, view.can)) {
-    action = el('button', { type: 'button', class: 'button button--primary button--small lg-close', id: 'ledger-close-' + unit.unit, onclick: () => openClose(unit.unit) },
+    action = el('button', { type: 'button', class: 'button button--primary button--small lg-close', id: 'ledger-close-' + unit.unit, 'data-help': 'ledger-close', onclick: () => openClose(unit.unit) },
       t('ledger.close.button', { n: unit.unit }));
   }
   return el('th', { scope: 'colgroup', colspan: String(column.fields.length), class: 'lg-unit-head' + (unit.closed ? ' is-closed' : ''), id: 'ledger-unit-' + unit.unit },

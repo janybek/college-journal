@@ -107,7 +107,7 @@ const settled = () => state.applying || state.result !== null;
 function stepTable(tables) {
   return step(1, 'import.step.table', true,
     el('div', { class: 'segmented', role: 'group', 'aria-labelledby': 'import-step-1' }, tables.map((table) => el('button', {
-      type: 'button', id: 'import-table-' + table, class: 'segmented__button', 'aria-pressed': String(table === state.table),
+      type: 'button', id: 'import-table-' + table, ...(table === 'students' ? { 'data-help': 'import-students' } : {}), class: 'segmented__button', 'aria-pressed': String(table === state.table),
       disabled: settled(), onclick: () => chooseTable(table),
     }, t('dir.' + table)))),
     el('p', { class: 'step__hint' }, t('import.order')));
@@ -157,7 +157,7 @@ function stepFile() {
   return step(3, 'import.step.file', true,
     el('div', { class: 'file' },
       input,
-      el('label', { for: 'import-file', class: 'button button--secondary file__button' },
+      el('label', { for: 'import-file', class: 'button button--secondary file__button', 'data-help': 'import-choose' },
         icon('upload'), t(state.file ? 'import.file.another' : 'import.file.choose')),
       state.file ? el('p', { class: 'file__name' },
         icon('sheet', 'file__icon'),
