@@ -39,6 +39,8 @@ import * as requests from './views/requests.js';
 import * as stateExams from './views/stateExams.js';
 import * as stateExam from './views/stateExam.js';
 import * as announcements from './views/announcements.js';
+import * as help from './views/help.js';
+import { initMemo, stopMemo } from './helpMemo.js';
 import { readQrLink } from './lesson.js';
 import { deviceId, keepPass, keepPassNote } from './device.js';
 import { refreshReviewCount } from './reviewCount.js';
@@ -46,7 +48,7 @@ import { initToTop } from './toTop.js';
 
 // Puts the screen chosen by the router into its frame (shell.js: sign-in card, student bar or staff sidebar).
 // A screen may export leave(): it is called when another screen replaces it, to drop what it held.
-const VIEWS = { login, changePassword, home, directory, dirCard, personCard, import: importView, settings, weekTemplate, schedule, mySchedule, mySubjects, syllabus, subjects, syllabusForm, documents, docCard, journalList, journal, journalLog, grades, lesson, checkin, tasks, task, ledgerList, ledger, repeats, repeat, requests, stateExams, stateExam, announcements };
+const VIEWS = { login, changePassword, home, directory, dirCard, personCard, import: importView, settings, weekTemplate, schedule, mySchedule, mySubjects, syllabus, subjects, syllabusForm, documents, docCard, journalList, journal, journalLog, grades, lesson, checkin, tasks, task, ledgerList, ledger, repeats, repeat, requests, stateExams, stateExam, announcements, help };
 initToTop();
 const page = document.getElementById('page');
 let shownView = null;
@@ -121,6 +123,7 @@ function beginSession(data) {
 
 // The server rejected the session (already cleared in call()): back to sign-in, with the reason.
 function sessionEnded() {
+  stopMemo();
   login.noteSessionEnded();
   renderCurrent();
 }
@@ -173,6 +176,7 @@ async function exchangeQrLink(link) {
 
 async function logout() {
   if (!(await mayLeave())) return;
+  stopMemo();
   clearSession();
   if (location.hash !== '' && location.hash !== '#/') history.replaceState(null, '', '#/');
   renderCurrent();
@@ -224,6 +228,7 @@ async function start() {
   onRefresh(renderCurrent);
   window.addEventListener('hashchange', hashChanged);
   renderCurrent();
+  initMemo();
   if (API_URL === '') return;
   // Texts from the «Переводы» sheet arrive later and never hold up the first screen.
   call('i18n.overrides', {}).then((data) => applyOverrides(data.rows), () => {});

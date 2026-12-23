@@ -1,6 +1,7 @@
 import { DIR_TABLES } from './views/directoryConfig.js';
 import { tabOf } from './syllabusForm.js';
 import { CARD_TABLES } from './dirInfo.js';
+import { hasHelp } from './help.js';
 
 // Maps the address (#/...) and the signed-in user to a screen. Pure: no DOM, no storage.
 // Tables such as weekTemplate are listed through dir.* too, but have screens of their own:
@@ -118,6 +119,8 @@ export function resolveRoute(hash, user) {
   if (path === '/announcements' && permissions.includes('announce.list')) return { view: 'announcements', params: {} };
   if (path === '/settings' && permissions.includes('settings.get')) return { view: 'settings', params: {} };
   if (path === '/my-subjects' && permissions.includes('teacher.mySubjects')) return { view: 'mySubjects', params: {} };
+  // «Помощь»: for whoever has at least one question.
+  if (path === '/help' && hasHelp(permissions)) return { view: 'help', params: {} };
   if (path === '/my' && permissions.includes('schedule.mine')) return { view: 'mySchedule', params: {} };
   // «Я на паре»: the check-in of a student (a pass from a QR link also lands here).
   if (path === '/here' && permissions.includes('checkin.mark')) return { view: 'checkin', params: {} };

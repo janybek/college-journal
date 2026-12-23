@@ -173,7 +173,7 @@ function dateInput(source, name, id, labelKey, editable, required) {
     id, label: t(labelKey), type: 'date', value: source[name], hint: dateHint(source[name]),
     error: error ? error.key : null,
     onInput: (value) => { source[name] = value; forgetDateErrors(name); syncAll(); },
-    attrs: { readonly: !editable, required },
+    attrs: { readonly: !editable, required, ...(name === 'semesterStart' ? { 'data-help': 'semester-start' } : {}) },
   });
   live.dateHints.push({ read: () => source[name], hint: input.querySelector('.field__hint') });
   return input;
@@ -338,6 +338,7 @@ function bellsPanel(editable) {
       'aria-invalid': state.badBells.includes(i) ? 'true' : null,
       'aria-describedby': state.errors.bells ? 'settings-bells-error' : null,
       onchange: () => { state.values.bells[i] = input.value; forgetError('bells'); syncAll(); },
+      ...(i === 0 ? { 'data-help': 'first-bell' } : {}),
     },
     isTime(time) ? null : el('option', { value: '' }, t('settings.bellChoose')),
     bellOptions(time).map(({ value, offList }) => el('option', { value }, offList ? t('settings.bellOffList', { time: value }) : value)));

@@ -437,7 +437,7 @@ function lessonCard(pair, redraw) {
   const failed = lessons.message[pair.id];
   const open = () => { location.hash = '#/lesson/' + encodeURIComponent(pair.id); };
   const start = el('button', {
-    type: 'button', class: 'button button--primary lesson-card__act', id: 'home-lesson-' + pair.id,
+    type: 'button', class: 'button button--primary lesson-card__act', id: 'home-lesson-' + pair.id, 'data-help': 'lesson-start',
     onclick: async () => {
       if (start.getAttribute('aria-disabled') === 'true') return;
       start.setAttribute('aria-disabled', 'true');

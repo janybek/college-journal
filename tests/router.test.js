@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { listPermissions } from '../core/permissions.js';
 import { resolveRoute } from '../site/js/router.js';
 
 const dean = { mustChangePassword: false, permissions: ['dir.list:groups', 'import.apply:groups'] };
@@ -337,4 +338,12 @@ test('#/my-subjects is the list of the subjects of a teacher; without teacher.my
   const user = (permissions) => ({ id: 'u', roles: ['teacher'], permissions, mustChangePassword: false });
   assert.deepEqual(resolveRoute('#/my-subjects', user(['teacher.mySubjects'])), { view: 'mySubjects', params: {} });
   assert.deepEqual(resolveRoute('#/my-subjects', user([])), { view: 'home', params: {} });
+});
+
+test('#/help opens for a person who has a question; a student and the vice-rector get the home screen', () => {
+  const view = (role) => resolveRoute('#/help', { mustChangePassword: false, roles: [role], permissions: listPermissions([role]) }).view;
+  assert.equal(view('dean'), 'help');
+  assert.equal(view('teacher'), 'help');
+  assert.equal(view('student'), 'home');
+  assert.equal(view('prorector'), 'home');
 });

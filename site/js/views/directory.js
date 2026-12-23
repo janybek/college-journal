@@ -450,7 +450,8 @@ function formField(key, d) {
   }
   if (def.kind === 'active') return switchField({ id, label, checked: value, hint, error, onChange: set });
   const plain = def.id ? { autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', class: 'field__input field__input--mono' } : {};
-  return field({ id, label, value, hint, error, onInput: set, attrs: { maxlength: def.maxLength, autocomplete: 'off', ...plain } });
+  const mark = key === 'fullName' ? { 'data-help': 'full-name' } : {};
+  return field({ id, label, value, hint, error, onInput: set, attrs: { maxlength: def.maxLength, autocomplete: 'off', ...plain, ...mark } });
 }
 
 function rowToSave(d) {

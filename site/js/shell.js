@@ -7,6 +7,7 @@ import { menuParts, tabsOf, menuCurrent, sectionOf, groupOf, SECTIONS } from './
 import { groupInfo, loadGroupInfo } from './groupHead.js';
 import { isTestSite } from './env.js';
 import { reviewCount, onReviewCount } from './reviewCount.js';
+import { helpFor } from './help.js';
 
 // The frame around the screens: sign-in pages (a centred card), the student's phone bar, and the staff layout
 // with a sidebar (a drawer on narrow screens) and a top bar. The server checks every right itself; the
@@ -255,14 +256,24 @@ function topbar(groups, view, params, current, role, onLang) {
       onClick: () => setDrawer(true, false), attrs: { 'aria-controls': 'sidebar', 'aria-expanded': String(drawerOpen) },
     }),
     officeCrumbs(groups, view, params, current, role),
-    el('div', { class: 'topbar__tools' }, langSwitch(onLang), themeToggle()));
+    el('div', { class: 'topbar__tools' }, helpButton(role, view), langSwitch(onLang), themeToggle()));
+}
+
+// «?»: the page of questions, only for a role that has one.
+function helpButton(role, view) {
+  if (helpFor(permissions(), menuParts(role)[0]).length === 0) return null;
+  return el('a', {
+    id: 'help-open', class: 'icon-button icon-button--outline help-open', href: '#/help',
+    title: t('help.title'), 'aria-label': t('help.title'), 'aria-current': view === 'help' ? 'page' : null,
+  }, '?');
 }
 
 // Where the person is: the menu group and the page. A page opened by its address may be outside this role's menu.
-const PAGE_KEYS = { journal: 'journal.list.title', ledger: 'ledger.title', journalLog: 'journalLog.title', tasks: 'tasks.title', task: 'tasks.title', syllabus: 'syllabus.title', syllabusForm: 'syllabus.title' };
+const PAGE_KEYS = { journal: 'journal.list.title', ledger: 'ledger.title', journalLog: 'journalLog.title', tasks: 'tasks.title', task: 'tasks.title', syllabus: 'syllabus.title', syllabusForm: 'syllabus.title', help: 'help.title' };
 
 // «menu item › tab» (Документы › Заявки); on a card the word of its directory leads back to the list.
 function officeCrumbs(groups, view, params, current, role) {
+  if (view === 'help') return el('p', { class: 'crumbs' }, el('span', { class: 'crumbs__page' }, t(PAGE_KEYS.help)));
   const item = groups.flatMap((group) => group.items).find((candidate) => candidate.name === current);
   const menuKey = item ? item.textKey : 'nav.home';
   const section = sectionOf(view, params, role);

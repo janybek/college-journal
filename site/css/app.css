@@ -1401,3 +1401,185 @@ select.field__input { padding-right: var(--space-2); }
   color: var(--text);
   font-weight: 500;
 }
+
+/* «Помощь»: the «?» in the top bar, the memo in the corner and the outline of the button it points at. */
+
+.help-open {
+  font-size: 1rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.help-open[aria-current="page"],
+.help-open[aria-current="page"]:hover {
+  border-color: var(--primary-fill);
+  background: var(--primary-fill);
+  color: var(--on-primary);
+}
+
+.help-target {
+  outline: 3px solid var(--primary);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 6px var(--primary-wash), 0 0 24px 6px var(--glow);
+}
+
+.help-tag {
+  position: fixed;
+  z-index: 55;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-inner);
+  background: var(--primary-fill);
+  color: var(--on-primary);
+  font-size: var(--control-fs);
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.help-tag::before {
+  content: "";
+  position: absolute;
+  bottom: 100%;
+  left: var(--arrow, 50%);
+  margin-left: -6px;
+  border: 6px solid transparent;
+  border-bottom-color: var(--primary-fill);
+}
+
+.help-tag--above::before {
+  top: 100%;
+  bottom: auto;
+  border-top-color: var(--primary-fill);
+  border-bottom-color: transparent;
+}
+
+.help-memo {
+  position: fixed;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  z-index: 56;
+  display: flex;
+  flex-direction: column;
+  width: min(21rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+  border: 1px solid var(--primary-line);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  color: var(--text);
+  box-shadow: var(--shadow-pop);
+  font-size: var(--control-fs);
+  text-align: left;
+}
+
+.help-memo--left { right: auto; left: var(--space-4); }
+
+.help-memo__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.help-memo__title {
+  flex: 1;
+  font-size: 0.9375rem;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+/* The one line of a narrow screen; on a wide one it is only read out. */
+.help-memo__now {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.help-memo__steps {
+  margin: 0;
+  padding: var(--space-2);
+  list-style: none;
+  counter-reset: step;
+}
+
+.help-memo__step {
+  display: flex;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-inner);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+
+.help-memo__step::before { counter-increment: step; content: counter(step) "."; }
+
+.help-memo__step:hover { background: var(--secondary); }
+
+.help-memo__step[aria-current="step"] { color: var(--text); font-weight: 700; }
+
+.help-memo li.is-done .help-memo__step { text-decoration: line-through; }
+
+@media (max-width: 36rem) {
+  .help-memo,
+  .help-memo--left {
+    right: var(--space-2);
+    bottom: max(var(--space-2), env(safe-area-inset-bottom));
+    left: var(--space-2);
+    width: auto;
+    max-height: 70vh;
+    font-size: 1rem;
+  }
+
+  /* it would cover the button at the bottom: it goes to the top */
+  .help-memo--left { top: var(--space-2); bottom: auto; }
+
+  .help-memo__head { display: none; }
+  .help-memo.is-open .help-memo__head { display: flex; }
+
+  .help-memo__now {
+    position: static;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: auto;
+    height: auto;
+    min-height: 2.75rem;
+    overflow: visible;
+    clip: auto;
+    padding: var(--space-2) var(--space-4);
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    white-space: normal;
+  }
+
+  .help-memo__count { color: var(--primary-ink); font-weight: 600; }
+
+  .help-memo__steps { display: none; }
+  .help-memo.is-open .help-memo__steps { display: block; }
+  .help-memo.is-open .help-memo__text { display: none; }
+
+  .help-memo__step { min-height: 2.75rem; align-items: center; }
+  .help-memo__head .icon-button { width: 2.75rem; height: 2.75rem; }
+}
+
+@media print {
+  .help-open,
+  .help-memo,
+  .help-tag { display: none !important; }
+
+  .help-target { outline: 0; box-shadow: none; }
+}
