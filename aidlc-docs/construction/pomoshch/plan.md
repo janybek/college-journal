@@ -135,7 +135,7 @@ assert.equal(stepText({ key: 'k', steps: [{ names: { button: 'b' } }] }, 0, (key
 
 **Files:** как в задаче 2.
 
-Добавить (`part: 'subjects'`): `marks` — `lesson` — `journal.savePair` — `#/journal`; `taskAdd` — `tasks` — `work.save` — `#/tasks`; `taskGrade` — `tasks` — `work.grade` — `#/tasks`; `syllabusFill` — `syllabus` — `syllabus.saveSection` — `#/documents/syllabi/development`; `exam` — `results` — `ledger.saveExam` — `#/ledger`; `close` — `results` — `ledger.closeUnit` — `#/ledger`; `request` — `results` — `request.create` — `#/requests`.
+Добавить (`part: 'subjects'`): `marks` — `lesson` — `journal.savePair` — `#/journal`; `taskAdd` — `tasks` — `work.save` — `#/tasks`; `taskGrade` — `tasks` — `work.grade` — `#/tasks`; `syllabusFill` — `syllabus` — `syllabus.saveSection` — `#/my-subjects` (решение координатора 23.12 при сборке: на карточке дисциплины из «В разработке» у ответственного нет кнопки начать силлабус, путь идёт через «Мои предметы»); `exam` — `results` — `ledger.saveExam` — `#/ledger`; `close` — `results` — `ledger.closeUnit` — `#/ledger`; `request` — `results` — `request.create` — `#/requests`.
 
 - [ ] **Step 1:** в тест «права» добавить: у `teacher` в `'subjects'` 8 вопросов, в `'office'` — ровно `officeMarks` и `officeClose` (права `journal.savePair` и `ledger.closeFinal` у преподавателя есть; часть `office` его роль не показывает); всего в `HELP` 21 запись. Запустить — красный.
 - [ ] **Step 2–3:** как шаги 2–3 задачи 2. Для `lessonStart` и `marks` стенд — `npm run dev:lesson` (пара на текущее время).
