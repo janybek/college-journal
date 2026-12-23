@@ -146,7 +146,7 @@ function studentList() {
       ? el('p', { class: 'check__none' }, t('work.noneShown'))
       : el('ul', { class: 'check__students' }, shown.map((s) => el('li', {},
         el('button', {
-          type: 'button', id: 'check-student-' + s.id, class: 'check-row', 'aria-current': String(s.id === state.selectedId), onclick: () => { select(s.id); },
+          type: 'button', id: 'check-student-' + s.id, 'data-help': 'check-student', class: 'check-row', 'aria-current': String(s.id === state.selectedId), onclick: () => { select(s.id); },
         }, avatar(s.fullName),
         el('span', { class: 'check-row__name' }, s.fullName),
         el('span', { class: 'check-row__state' }, stateBadges(s)))))));

@@ -100,6 +100,57 @@ export const HELP = [
     { href: '#/', names: { menu: 'nav.today' } },
     { target: '[data-help="lesson-start"]', names: { button: 'home.lessons.start' } },
   ] },
+  { key: 'marks', section: 'lesson', part: 'subjects', need: 'journal.savePair', steps: [
+    { href: '#/journal', names: { menu: 'home.mySubjects', tab: 'journal.list.title' } },
+    { target: '[data-help="journal-open"]' },
+    { target: '[data-help="journal-pair"]' },
+    { target: '#journal-marks-save', names: { activity: 'journal.marks.activity', button: 'common.save' } },
+  ] },
+  { key: 'taskAdd', section: 'tasks', part: 'subjects', need: 'work.save', steps: [
+    { href: '#/tasks', names: { menu: 'home.mySubjects', tab: 'tasks.title' } },
+    { target: '[data-help="task-subject"]' },
+    { target: '#tasks-new', names: { button: 'tasks.new' } },
+    { target: '#task-title' },
+    { target: '#task-save', names: { button: 'common.save' } },
+  ] },
+  { key: 'taskGrade', section: 'tasks', part: 'subjects', need: 'work.grade', steps: [
+    { href: '#/tasks', names: { menu: 'home.mySubjects', tab: 'tasks.title' } },
+    { target: '[data-help="task-subject"]' },
+    { target: '[data-help="task-open"]' },
+    { target: '[data-help="check-student"]' },
+    { target: '#grade-points' },
+    { target: '#grade-check', names: { done: 'work.grade.check', back: 'work.grade.return' } },
+  ] },
+  { key: 'syllabusFill', section: 'syllabus', part: 'subjects', need: 'syllabus.saveSection', steps: [
+    { href: '#/my-subjects', names: { menu: 'home.mySubjects' } },
+    { target: '[data-help="subject-syllabus"]', names: { button: 'home.syllabus', open: 'docs.open' } },
+    { target: '#syllabus-form-open', names: { fill: 'sform.fill', resume: 'sform.continue', change: 'sform.change' } },
+    { target: '#sf-save', names: { button: 'common.save' } },
+    { target: '#sf-submit', names: { button: 'sform.submit' } },
+  ] },
+  { key: 'exam', section: 'results', part: 'subjects', need: 'ledger.saveExam', steps: [
+    { href: '#/ledger', names: { menu: 'home.mySubjects', tab: 'ledger.title' } },
+    { target: '[data-help="ledger-open"]' },
+    { target: '#ledger-exam-date', names: { date: 'ledger.exam.date' } },
+    { target: '#ledger-exam-enter', names: { button: 'ledger.exam.enter' } },
+    { target: '#ledger-exam-save', names: { button: 'ledger.exam.save' } },
+  ] },
+  { key: 'close', section: 'results', part: 'subjects', need: 'ledger.closeUnit', steps: [
+    { href: '#/ledger', names: { menu: 'home.mySubjects', tab: 'ledger.title' } },
+    { target: '[data-help="ledger-open"]' },
+    { target: '[data-help="ledger-close"]', names: { button: 'ledger.close.confirm' } },
+    { target: '#ledger-close-confirm', names: { button: 'ledger.close.confirm' } },
+    { target: '#ledger-final-close', names: { button: 'ledger.final.close' } },
+    { target: '#ledger-final-confirm', names: { button: 'ledger.final.closeConfirm' } },
+  ] },
+  { key: 'request', section: 'results', part: 'subjects', need: 'request.create', steps: [
+    { href: '#/requests', names: { menu: 'docs.title', tab: 'request.mine.title' } },
+    { href: '#/ledger', names: { menu: 'home.mySubjects', tab: 'ledger.title' } },
+    { target: '[data-help="ledger-open"]' },
+    { target: '[data-help="request-cell"]' },
+    { target: '#request-after' },
+    { target: '#request-submit', names: { button: 'request.submit' } },
+  ] },
 ];
 
 // part: the menu part of the role in the switch; left out, any part will do.

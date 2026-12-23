@@ -127,7 +127,7 @@ function overview() {
 
 function subjectList(subjects) {
   return el('ul', { class: 'task-subjects', 'aria-labelledby': 'tasks-title' }, subjects.map((s) => el('li', { class: 'task-subjects__item' },
-    el('a', { class: 'task-subject', id: 'tasks-open-' + s.subjectId, href: '#/tasks/' + encodeURIComponent(s.subjectId), 'data-tone': avatarTone(s.name) },
+    el('a', { class: 'task-subject', id: 'tasks-open-' + s.subjectId, 'data-help': 'task-subject', href: '#/tasks/' + encodeURIComponent(s.subjectId), 'data-tone': avatarTone(s.name) },
       el('span', { class: 'task-subject__top' },
         el('span', { class: 'group-chip' }, s.groupName || '—'),
         s.toCheck > 0 ? badge(t('tasks.toCheck', { n: s.toCheck }), 'warning', true) : null),
@@ -185,7 +185,7 @@ function line(a) {
     el('td', {}, badge(t('work.kind.' + a.kind), a.kind === 'srs' ? 'primary' : 'neutral')),
     el('td', { class: 'tasks-table__unit' }, a.unit === null ? '—' : t('work.unit', { n: a.unit }), unit && unit.title ? el('span', { class: 'tasks-table__sub' }, unit.title) : null),
     el('td', { class: 'tasks-table__title' },
-      el('a', { class: 'tasks-table__link', id: 'task-open-' + a.id, href: '#/task/' + encodeURIComponent(a.id) }, a.title),
+      el('a', { class: 'tasks-table__link', id: 'task-open-' + a.id, 'data-help': 'task-open', href: '#/task/' + encodeURIComponent(a.id) }, a.title),
       a.topicName ? el('span', { class: 'tasks-table__sub' }, a.topicName) : null),
     el('td', { class: 'tasks-table__due' }, el('span', { class: 'task-due task-due--' + due.tone }, t(due.key, due.params))),
     el('td', {}, progress(a.counts)),

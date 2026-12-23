@@ -51,7 +51,7 @@ function subjectRow(subject, rights) {
     go(rights.ledger, '#/ledger/' + id, 'sheet', t('group.tab.ledger')),
     rights.plans ? el('a', {
       class: 'button subject__plan ' + (returned ? 'button--primary' : 'button--secondary'),
-      href: '#/syllabus/' + subject.id, 'aria-describedby': nameId + ' ' + markId,
+      href: '#/syllabus/' + subject.id, 'data-help': 'subject-syllabus', 'aria-describedby': nameId + ' ' + markId,
     }, icon('clipboard'), t(teacherAction(subject.syllabus) === 'open' ? 'docs.open' : 'home.syllabus')) : null,
   ].filter(Boolean);
   return el('li', { class: 'list__row subject' + (returned ? ' is-returned' : '') },

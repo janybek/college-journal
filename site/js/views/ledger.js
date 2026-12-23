@@ -313,7 +313,7 @@ function requestCell(view, student, unit, field, td, ask) {
   const id = `ledger-request-${ask.kind}${ask.unit ?? ''}-${student.id}`;
   const target = targetLine({ kind: ask.kind, unit: ask.unit ?? null, attemptNo: ask.attemptNo ?? null });
   const button = el('button', {
-    type: 'button', class: 'lg-req-cell', id, 'aria-haspopup': 'dialog',
+    type: 'button', class: 'lg-req-cell', id, 'data-help': 'request-cell', 'aria-haspopup': 'dialog',
     'aria-label': `${t('request.file')}: ${student.fullName || '—'}, ${t(target.key, target.params)}`,
     onclick: () => openRequestForm({
       kind: ask.kind, subjectId: view.subject.id, subjectName: `${view.subject.name} · ${view.subject.groupName}`, unit: ask.unit ?? null,
