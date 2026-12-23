@@ -24,7 +24,21 @@ export const HELP = [
   ] },
 ];
 
-export const findHelp = (key, permissions) => HELP.find((q) => q.key === key && permissions.includes(q.need)) ?? null;
+// part: the menu part of the role in the switch; left out, any part will do.
+export function findHelp(key, permissions, part) {
+  return HELP.find((q) => q.key === key && permissions.includes(q.need) && (part === undefined || q.part === part)) ?? null;
+}
+
+// The memo as remembered in the tab, or null when it is broken or names no step of a question there is.
+export function readMemo(raw) {
+  try {
+    const saved = JSON.parse(raw);
+    const steps = HELP.find((q) => q.key === saved?.key)?.steps.length ?? 0;
+    return Number.isInteger(saved?.step) && saved.step >= 0 && saved.step < steps ? saved : null;
+  } catch (error) {
+    return null;
+  }
+}
 
 export const hasHelp = (permissions) => HELP.some((q) => permissions.includes(q.need));
 

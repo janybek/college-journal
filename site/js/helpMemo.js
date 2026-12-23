@@ -3,10 +3,12 @@
 // be pressed). One sync() puts everything in place and changes nothing when everything already is: that is what stops
 // the observer from looping.
 
-import { findHelp, stepText, settle, nextStep } from './help.js';
+import { findHelp, readMemo, stepText, settle, nextStep } from './help.js';
+import { menuParts } from './sections.js';
+import { getUser } from './session.js';
 import { t } from './i18n.js';
 import { el, iconButton } from './ui.js';
-import { permissions } from './shell.js';
+import { permissions, activeRole } from './shell.js';
 
 const KEY = 'journal.help';
 const MARGIN = 16;
@@ -21,12 +23,16 @@ let queued = false;
 function read() {
   let raw = memory;
   try { raw = globalThis.sessionStorage.getItem(KEY); } catch (error) { /* storage unavailable */ }
-  try {
-    const saved = JSON.parse(raw);
-    return saved && typeof saved.key === 'string' && Number.isInteger(saved.step) && saved.step >= 0 ? saved : null;
-  } catch (error) {
-    return null;
-  }
+  if (raw === null) return null;
+  const saved = readMemo(raw);
+  if (!saved) write(null);
+  return saved;
+}
+
+// the question for this person in the role of the switch; nobody signed in, no question
+function questionOf(key) {
+  const user = getUser();
+  return user ? findHelp(key, permissions(), menuParts(activeRole(user))[0] ?? null) : null;
 }
 
 function write(saved) {
@@ -38,7 +44,7 @@ function write(saved) {
 }
 
 export function startMemo(key) {
-  const question = findHelp(key, permissions());
+  const question = questionOf(key);
   if (!question) return;
   stopMemo();
   write({ key, step: 0 });
@@ -75,7 +81,7 @@ function schedule() {
 // nothing to press, never holds the memo back. The press itself goes on as usual.
 function onClick(event) {
   const saved = read();
-  const question = saved && findHelp(saved.key, permissions());
+  const question = saved && questionOf(saved.key);
   if (!question) return;
   for (let i = saved.step; i < question.steps.length; i += 1) {
     const { target: selector } = question.steps[i];
@@ -94,13 +100,13 @@ function sync() {
     if (card) stopMemo();
     return;
   }
-  const question = findHelp(saved.key, permissions());
+  const question = questionOf(saved.key);
   // the screen of a pair stands on the projector: nothing of the memo there
   if (!question || document.getElementById('app')?.dataset.view === 'lesson') {
     stopMemo();
     return;
   }
-  const step = settle(question, Math.min(saved.step, question.steps.length - 1), location.hash);
+  const step = settle(question, saved.step, location.hash);
   if (step !== saved.step) write({ key: saved.key, step });
   const dialog = [...document.querySelectorAll('dialog[open]')].pop() ?? null;
   const host = dialog ?? document.body;

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { ACTIONS, listPermissions } from '../core/permissions.js';
 import { resolveRoute } from '../site/js/router.js';
-import { HELP, HELP_SECTIONS, hasHelp, helpFor, findHelp, stepText, atScreen, settle, nextStep } from '../site/js/help.js';
+import { HELP, HELP_SECTIONS, hasHelp, helpFor, findHelp, stepText, atScreen, settle, nextStep, readMemo } from '../site/js/help.js';
 import ru from '../site/js/i18n/ru.js';
 import ky from '../site/js/i18n/ky.js';
 import en from '../site/js/i18n/en.js';
@@ -92,4 +92,20 @@ test('HELP: the address of every step opens for whoever sees the question', () =
       assert.notEqual(resolveRoute(href, { mustChangePassword: false, roles: [role], permissions }).view, 'home', `${x.key} ${role} ${href}`);
     }
   }
+});
+
+test('readMemo: only a whole memo of an existing question is taken', () => {
+  assert.deepEqual(readMemo('{"key":"lessonStart","step":1}'), { key: 'lessonStart', step: 1 });
+  for (const raw of ['{oops', '[1,2]', '5', 'null', '{"step":0}', '{"key":5,"step":0}', '{"key":"nope","step":0}',
+    '{"key":"lessonStart","step":-1}', '{"key":"lessonStart","step":1.5}', '{"key":"lessonStart","step":99}']) {
+    assert.equal(readMemo(raw), null, raw);
+  }
+});
+
+test('findHelp: a question of another part of the menu is not given', () => {
+  const both = listPermissions(['dean', 'teacher']);
+  assert.equal(findHelp('lessonStart', both, 'office'), null);
+  assert.equal(findHelp('lessonStart', both, null), null);
+  assert.equal(findHelp('lessonStart', both, 'subjects').key, 'lessonStart');
+  assert.equal(findHelp('lessonStart', both).key, 'lessonStart');
 });
