@@ -28,7 +28,7 @@ const FIRST_YEAR = [
 const SECOND_YEAR = [
   ['Фармакология', 'teacher8', 2], ['Сестринское дело в терапии', 'teacher7', 2], ['Сестринское дело в хирургии', 'teacher9', 2],
   ['Сестринское дело в педиатрии', 'teacher10', 2], ['Основы патологии', 'teacher4', 1], ['Акушерство и гинекология', 'teacher10', 1],
-  ['Анатомия', 'teacher2', 1], ['Информатика', 'teacher3', 1],
+  ['Анатомия', 'teacher2', 2], ['Информатика', 'teacher3', 1],
 ];
 export const DEMO_GROUPS = { '01-1': FIRST_YEAR, '02-1': FIRST_YEAR, '03-1': SECOND_YEAR };
 
@@ -39,7 +39,8 @@ export const ROOM_OF = {
   'Сестринское дело в хирургии': '305', 'Сестринское дело в педиатрии': '204', 'Физиология': 'Лекционный зал', 'Фармакология': 'Лекционный зал',
 };
 
-// One theme is a lecture and a practice (two pairs). A discipline of two pairs a week has 19 themes, of one pair 10: enough for the half.
+// One theme is a lecture and a practice (two pairs). A discipline of two pairs a week has 19 themes, of one pair 10: more than the half takes;
+// the plan is cut to the pairs of the group that has the fewest (fitSheets in dev/seed.js).
 // «Информатика» has its own syllabus (the one of the stand).
 const themes = (text) => text.trim().split('\n').map((line) => line.trim());
 

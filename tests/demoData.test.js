@@ -9,6 +9,7 @@ import { createMemoryStore } from '../backend/store/memoryStore.js';
 import { createNodePlatform } from '../backend/platform/nodePlatform.js';
 import { addDays, localDate, weekday } from '../core/dates.js';
 import { readExtra, readSettings } from '../core/settings.js';
+import { scheduleFit, subjectScope, syllabusIndex } from '../core/syllabus.js';
 import { SCHEMA } from '../core/schema.js';
 import { initBase } from '../backend/node/base.js';
 import { main, EXIT } from '../backend/node/server.js';
@@ -22,6 +23,7 @@ const PASSWORD = 'demo-password-1234';
 const GIVEN = ['Айдар', 'Айзада', 'Бакыт', 'Бегимай', 'Чынгыз', 'Динара', 'Эльдар', 'Эльмира', 'Канат', 'Мээрим', 'Нурлан',
   'Нурзат', 'Руслан', 'Сезим', 'Талант', 'Улан', 'Жылдыз', 'Адилет', 'Гульнара', 'Искендер', 'Кымбат', 'Тилек'];
 const SURNAMES = ['Асанов', 'Беков', 'Чыныбеков', 'Дуйшенов', 'Эрмеков', 'Исаев', 'Жумабаев', 'Касымов', 'Мамытов', 'Орозов', 'Садыков', 'Токтогулов', 'Усенов'];
+const JANUARY = () => Date.UTC(2027, 0, 12, 6);
 const NO_SYLLABUS = ['Химия', 'Биология', 'Акушерство и гинекология'];
 
 const isSurname = (s) => SURNAMES.includes(s) || SURNAMES.includes(s.replace(/а$/, ''));
@@ -66,9 +68,33 @@ for (const [label, now, start, end] of [
       assert.equal(marked.has(pair.id), true, `no marks: ${name} ${pair.date}`);
       if (!NO_SYLLABUS.includes(name)) assert.notEqual(pair.topicId, '', `no topic: ${name} ${pair.date}`);
     }
-    for (const pair of store.list('pairs')) {
-      if (pair.status !== 'cancelled' && !NO_SYLLABUS.includes(subjects.get(pair.subjectId).name)) assert.notEqual(pair.topicId, '', `${subjects.get(pair.subjectId).name} ${pair.date}`);
+  });
+}
+
+for (const [label, now] of [['mid-October', AUTUMN], ['late December', WEDNESDAY], ['mid-January', JANUARY]]) {
+  test(`demo data (${label}): no lesson of an approved plan is left without a pair, at most 3 pairs of a subject are left without a topic`, () => {
+    const { store } = demoAt(now);
+    const settings = readSettings(store.list('settings'));
+    const index = syllabusIndex(store.list('syllabi'), store.list('topics'), store.list('syllabusLines'));
+    for (const subject of store.list('subjects').filter((s) => !NO_SYLLABUS.includes(s.name))) {
+      const { topics } = subjectScope(subject, [], index, settings);
+      const fit = scheduleFit(topics, store.list('pairs').filter((p) => p.subjectId === subject.id), settings);
+      assert.equal(topics.length > 0 && fit.unplaced === 0 && fit.withoutTopic <= 3, true, `${subject.name}: ${JSON.stringify(fit)}`);
     }
+  });
+
+  test(`demo data (${label}): exams, the final closing and the orders are on days of classes; approvals before the half; anatomy is substituted by physiology`, () => {
+    const { store } = demoAt(now);
+    const { semesterStart } = readSettings(store.list('settings'));
+    const today = localDate(now());
+    const dates = [
+      ...store.list('subjectExams').map((r) => r.date), ...store.list('stateExams').map((r) => r.date), ...store.list('examAttempts').map((r) => r.date),
+      ...store.list('closures').map((r) => r.closedAt.slice(0, 10)), ...store.list('repeats').map((r) => r.orderDate),
+    ].filter((d) => d !== today);
+    for (const date of dates) assert.equal(weekday(date) <= 5 && !/-01-0[17]$/.test(date), true, date);
+    for (const v of store.list('syllabi').filter((s) => s.status === 'approved')) assert.equal(v.decidedAt < semesterStart, true, v.decidedAt);
+    const [swapped] = store.list('pairs').filter((p) => p.note === 'Замена');
+    assert.equal(store.list('staff').find((p) => p.id === swapped.teacherId).login, 'teacher4');
   });
 }
 
