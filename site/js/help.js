@@ -23,7 +23,7 @@ export const HELP = [
   { key: 'studentAdd', section: 'people', part: 'office', need: 'dir.save:students', onScreen: true, steps: [
     { href: '#/dir/students', names: { menu: 'nav.people', tab: 'dir.students' } },
     { target: '#dir-add', names: { button: 'dir.students.add' } },
-    { target: '[data-help="full-name"]', names: { card: 'field.cardNo' } },
+    { target: '[data-help="full-name"]', names: { name: 'field.fullName', card: 'field.cardNo' } },
     { target: '#dir-save', names: { button: 'common.save' } },
     { target: '#slip-copy' },
   ] },

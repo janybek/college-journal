@@ -1454,6 +1454,18 @@ table .help-target:not(.button) {
   border-bottom-color: var(--primary-fill);
 }
 
+.help-tag--side::before {
+  top: 50%;
+  bottom: auto;
+  left: 100%;
+  margin: -6px 0 0;
+  border-bottom-color: transparent;
+  border-left-color: var(--primary-fill);
+}
+
+/* room for the words between the buttons of a window, so they cover neither */
+.dialog__actions > .help-target--side:not(:first-child) { margin-left: 11rem; }
+
 .help-tag--above::before {
   top: 100%;
   bottom: auto;

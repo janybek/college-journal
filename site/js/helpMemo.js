@@ -69,6 +69,8 @@ export function stopMemo() {
 export function initMemo() {
   new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'hidden'] });
   for (const type of ['hashchange', 'resize']) window.addEventListener(type, schedule);
+  // popstate, not hashchange: it comes first, before the screen is redrawn for the new address
+  window.addEventListener('popstate', onLeave);
   for (const type of ['scroll', 'animationend', 'transitionend']) document.addEventListener(type, schedule, true);
   document.addEventListener('click', onClick, true);
   document.addEventListener('change', onChange, true);
@@ -100,18 +102,30 @@ function hit(from) {
 }
 
 function advance(question, step) {
+  pending = null;
   const next = nextStep(question, step);
   if (next === null) stopMemo();
   else write({ key: question.key, step: next });
   schedule();
 }
 
+// the pressed button of a window that is still open
+const waited = () => [...document.querySelectorAll('dialog[open]')].map((d) => d.querySelector(pending.selector)).find(Boolean);
+
+// Left by the address with the window open and nothing on its way: the press did not work. A button that is still
+// busy belongs to a save that goes to another page itself.
+function onLeave() {
+  if (pending && waited() && !waited().hasAttribute('aria-busy')) pending = null;
+}
+
 // The press itself goes on as usual. In a window it counts only once it has worked: the window stays when the form
-// has an error, and any other press («Отмена») gives the waiting up. A field counts when it is changed, not pressed.
+// has an error, and another button of the window («Отмена», the cross) gives the waiting up; a press elsewhere does
+// not. A field counts when it is changed, not pressed.
 function onClick(event) {
   const found = hit(event.target);
   if (found?.node.getAttribute('aria-disabled') === 'true') return;
-  pending = null;
+  const other = event.target.closest?.('button, a');
+  if (other?.closest('dialog[open]') && !other.closest('#help-memo')) pending = null;
   if (!found || found.node.matches(FIELD)) return;
   const { question, step, selector, node } = found;
   if (question.steps[step].stay) {
@@ -132,7 +146,7 @@ function onChange(event) {
 
 // The screen redraws an open window while it saves, so the button is looked for by its selector, not as a node.
 function settlePending() {
-  if (!pending || [...document.querySelectorAll('dialog[open]')].some((d) => d.querySelector(pending.selector))) return;
+  if (!pending || waited()) return;
   const { key, step } = pending;
   pending = null;
   const question = questionOf(key);
@@ -173,7 +187,7 @@ function sync() {
 
 function mark(node) {
   if (target && target !== node) {
-    target.classList.remove('help-target');
+    target.classList.remove('help-target', 'help-target--side');
     target.removeAttribute('data-help-tag');
   }
   target = node;
@@ -196,21 +210,28 @@ function place(host) {
   let box = target?.getBoundingClientRect();
   if (box && (box.width === 0 || box.bottom < 0 || box.top > window.innerHeight)) box = null;
   let tagBox = null;
+  let side = false;
   if (box) {
     tag ??= el('div', { class: 'help-tag', 'aria-hidden': 'true' });
     if (tag.textContent !== target.getAttribute('data-help-tag')) tag.textContent = target.getAttribute('data-help-tag');
     if (tag.parentNode !== host) host.append(tag);
     const width = tag.offsetWidth;
-    const above = box.bottom + 12 + tag.offsetHeight > window.innerHeight;
+    const low = box.bottom + 12 + tag.offsetHeight > window.innerHeight;
+    // above a button at the foot of a window are its fields: the words go beside it, into the gap CSS opens there
+    side = low && Boolean(target.closest('.dialog__actions')) && !window.matchMedia(NARROW).matches && box.left - 12 - width >= 8;
+    target.classList.toggle('help-target--side', side);
+    const above = low && !side;
     // at a field they stand by its right edge: the label of the next field is on the left
     const field = target.matches(FIELD);
     const left = Math.max(8, Math.min(field ? box.right - width : box.left + box.width / 2 - width / 2, document.documentElement.clientWidth - width - 8));
-    const top = above ? box.top - 12 - tag.offsetHeight : box.bottom + 12;
+    const x = side ? box.left - 12 - width : left;
+    const top = side ? box.top + (box.height - tag.offsetHeight) / 2 : above ? box.top - 12 - tag.offsetHeight : box.bottom + 12;
     tag.classList.toggle('help-tag--above', above);
-    tag.style.left = left + 'px';
+    tag.classList.toggle('help-tag--side', side);
+    tag.style.left = x + 'px';
     tag.style.top = top + 'px';
     tag.style.setProperty('--arrow', (field && box.width > width ? width / 2 : box.left + box.width / 2 - left) + 'px');
-    tagBox = { left, right: left + width, top, bottom: top + tag.offsetHeight };
+    tagBox = { left: x, right: x + width, top, bottom: top + tag.offsetHeight };
   } else {
     tag?.remove();
   }
@@ -259,6 +280,7 @@ function draw(question, step) {
 }
 
 function goTo(question, step) {
+  pending = null;
   write({ key: question.key, step });
   const { href } = question.steps[step];
   if (href && href !== location.hash) location.hash = href;

@@ -2831,7 +2831,7 @@ export default {
   'help.q.studentAdd': 'Как добавить студента',
   'help.q.studentAdd.1': 'Откройте «{menu}» → «{tab}».',
   'help.q.studentAdd.2': 'Нажмите «{button}».',
-  'help.q.studentAdd.3': 'Впишите ФИО и «{card}» и выберите группу.',
+  'help.q.studentAdd.3': 'Впишите «{name}» и «{card}» и выберите группу.',
   'help.q.studentAdd.4': 'Нажмите «{button}».',
   'help.q.studentAdd.5': 'Передайте студенту пароль: второй раз журнал его не покажет.',
   'help.q.groupAdd': 'Как добавить группу',

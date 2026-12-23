@@ -2831,7 +2831,7 @@ export default {
   'help.q.studentAdd': 'Студентти кантип кошуу керек',
   'help.q.studentAdd.1': '«{menu}» → «{tab}» ачыңыз.',
   'help.q.studentAdd.2': '«{button}» баскычын басыңыз.',
-  'help.q.studentAdd.3': 'ФИО жана «{card}» жазып, топту тандаңыз.',
+  'help.q.studentAdd.3': '«{name}» жана «{card}» жазып, топту тандаңыз.',
   'help.q.studentAdd.4': '«{button}» баскычын басыңыз.',
   'help.q.studentAdd.5': 'Студентке сырсөздү бериңиз: журнал аны экинчи жолу көрсөтпөйт.',
   'help.q.groupAdd': 'Топту кантип кошуу керек',
